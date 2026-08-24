@@ -173,3 +173,8 @@ html,body{background:radial-gradient(circle,#575A5D 0%,#0E0E10 90%)!important}
 
 /* The W/E shortcut guidance remains in the viewport settings; remove the duplicate lower-left controls. */
 .transform-tools.floating-tools{display:none!important}
+
+
+/* Local folder management and compact display modes. */
+.history-folder-control{flex-wrap:wrap;align-items:center}.history-folder-control .change-folder-button{height:36px;padding:0 10px;border:1px solid #343a46;border-radius:8px;background:#151922;color:#aeb5c0;font-size:10px;cursor:pointer}.history-folder-control .change-folder-button:hover{border-color:#776bd0;background:#25213d;color:#fff}.history-folder-control small{flex:1 1 100%;padding-left:2px}
+.display-mode-icons{gap:7px!important;padding:7px 10px!important;border-radius:18px!important}.display-mode-icons button{display:grid;place-items:center;min-width:38px!important;width:38px;height:38px!important;padding:0;border-radius:50%!important;font-size:17px!important;line-height:1}.display-mode-icons button span{display:block;transform:translateY(-1px)}.display-mode-icons button[data-mode="normal"] span{font-size:20px;background:linear-gradient(135deg,#20c9d3,#5569f2 48%,#dc62d6);-webkit-background-clip:text;background-clip:text;color:transparent}.display-mode-icons i{width:1px;height:20px;background:#545b68;opacity:.65}.display-mode-icons button.active{box-shadow:inset 0 0 0 1px rgba(255,255,255,.1),0 0 14px rgba(133,120,241,.18)}
