@@ -294,7 +294,7 @@ html,body{background:radial-gradient(circle,#575A5D 0%,#0E0E10 90%)!important}
   background: rgba(255, 255, 255, .24) !important;
 }
 .display-mode-wrap .floating-display .view-settings-button { margin: 0 1px; }
-.display-mode-wrap .floating-display .view-settings-button svg {
+.display-mode-wrap .floating-display .view-settings-button > img {
   width: 28px;
   height: 28px;
   fill: none;
@@ -363,7 +363,7 @@ html,body{background:radial-gradient(circle,#575A5D 0%,#0E0E10 90%)!important}
   margin: 0 1px;
   background: rgba(255,255,255,.25) !important;
 }
-.display-mode-wrap .floating-display .view-settings-button svg {
+.display-mode-wrap .floating-display .view-settings-button > img {
   width: 23px;
   height: 23px;
   stroke-width: 2;
@@ -379,3 +379,79 @@ html,body{background:radial-gradient(circle,#575A5D 0%,#0E0E10 90%)!important}
 /* Restore reference preview disc from toolbar reference. */
 .display-mode-wrap .model-preview-card{width:52px;height:52px;flex:0 0 52px;padding:0;overflow:hidden;border:0;border-radius:50%;background:#272a30;box-shadow:none;display:grid;place-items:center}
 .display-mode-wrap .model-preview-card img{width:36px;height:36px;object-fit:contain;border-radius:0;clip-path:none;filter:drop-shadow(0 3px 3px rgba(0,0,0,.35))}
+
+/* Match the supplied shader-button Settings asset exactly. */
+.display-mode-wrap .floating-display .view-settings-button {
+  width: 32px;
+  min-width: 32px;
+  height: 32px;
+  padding: 8px;
+  margin: 0;
+}
+.display-mode-wrap .floating-display .view-settings-button > img.mode-asset {
+  display: block;
+  width: 16px;
+  height: 16px;
+  object-fit: contain;
+  border-radius: 0;
+  background: transparent;
+  filter: none;
+}
+/* Final reference-matched shader bar and state overlays. */
+.display-mode-wrap .floating-display { width:444px; min-height:48px; height:48px; max-width:calc(100vw - 84px); padding:8px 12px; gap:7px; justify-content:flex-start; border:0; border-radius:24px; background:#27292c; box-shadow:none; }
+.display-mode-wrap .floating-display button { width:32px; min-width:32px; height:32px; padding:8px; border-radius:8px; background:transparent; box-shadow:none; }
+.display-mode-wrap .floating-display button:hover,.display-mode-wrap .floating-display button.active { background:rgba(255,255,255,.05); box-shadow:none; }
+.display-mode-wrap .floating-display button>img.mode-asset,.display-mode-wrap .floating-display .wire-button>img { width:16px; height:16px; object-fit:contain; border-radius:0; filter:none; mix-blend-mode:normal; }
+.display-mode-wrap .floating-display>i { width:1px; height:12px!important; margin:0; background:rgba(255,255,255,.2)!important; }
+.display-mode-wrap .floating-display .view-settings-button { width:32px; min-width:32px; height:32px; padding:8px; }
+.display-mode-wrap .wire-settings { width:218px; left:60px; bottom:56px; padding:10px 12px; border-radius:10px; }
+.display-mode-wrap .wire-settings header { display:flex; align-items:center; justify-content:space-between; margin:-2px 0 8px; color:#eef0f3; }
+.display-mode-wrap .wire-settings header strong { font-size:12px; font-weight:600; }
+.display-mode-wrap .wire-settings header button { width:20px; min-width:20px; height:20px; padding:0; border:0; border-radius:4px; background:transparent; color:#d8dce3; font-size:18px; line-height:1; cursor:pointer; }
+.display-mode-wrap .wire-settings.open { opacity:1; visibility:visible; transform:translateY(0); pointer-events:auto; }
+/* Keep the visual control bar and its active state circular at every viewport size. */
+.display-mode-wrap .floating-display.display-mode-icons {
+  border-radius: 9999px !important;
+  overflow: hidden;
+}
+.display-mode-wrap .floating-display.display-mode-icons button,
+.display-mode-wrap .floating-display.display-mode-icons .view-settings-button {
+  border-radius: 50% !important;
+}
+.display-mode-wrap .floating-display.display-mode-icons button.active,
+.display-mode-wrap .floating-display.display-mode-icons button:hover {
+  border-radius: 50% !important;
+  background: rgba(255,255,255,.05) !important;
+}
+@media (max-width: 900px) {
+  .display-mode-wrap .floating-display.display-mode-icons {
+    height: 48px !important;
+    min-height: 48px !important;
+    padding: 8px 12px !important;
+    border-radius: 9999px !important;
+  }
+  .display-mode-wrap .floating-display.display-mode-icons button,
+  .display-mode-wrap .floating-display.display-mode-icons .view-settings-button {
+    width: 32px !important;
+    min-width: 32px !important;
+    height: 32px !important;
+    padding: 8px !important;
+    border-radius: 50% !important;
+  }
+}
+/* Wire settings visibility is controlled only by the explicit UI state. */
+.display-mode-wrap .wire-settings:not(.open) {
+  opacity: 0 !important;
+  visibility: hidden !important;
+  transform: translateY(4px) !important;
+  pointer-events: none !important;
+}
+.display-mode-wrap .wire-settings.open {
+  opacity: 1 !important;
+  visibility: visible !important;
+  transform: translateY(0) !important;
+  pointer-events: auto !important;
+}
+/* Explicit wire settings visibility; closing the panel overrides hover/active CSS. */
+.display-mode-wrap .wire-settings:not(.open) { opacity:0 !important; visibility:hidden !important; transform:translateY(4px) !important; pointer-events:none !important; }
+.display-mode-wrap .wire-settings.open { opacity:1 !important; visibility:visible !important; transform:translateY(0) !important; pointer-events:auto !important; }
