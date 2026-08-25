@@ -57,17 +57,26 @@
 
           <div class="transform-tools floating-tools"><button id="moveTool" class="tool-button active"><kbd>W</kbd>移动</button><button id="rotateTool" class="tool-button"><kbd>E</kbd>旋转</button></div>
           <div class="display-mode-wrap">
-            <div class="model-preview-card" aria-label="当前模型正面预览">
-              <canvas id="modelPreviewCanvas" width="112" height="112"></canvas>
-              <span>FRONT</span>
+            <div class="model-preview-card" aria-label="当前模型预览">
+              <img id="modelPreviewImage" src="/src/assets/shader-button-0.png" alt="当前模型正面预览">
             </div>
             <div class="segmented floating-display display-mode-icons" id="displayModes" aria-label="模型显示模式">
               <button data-mode="wire-toggle" class="wire-button" title="线框模式" aria-label="线框模式"><img src="/src/assets/shader-button-1.png" alt=""></button>
               <i aria-hidden="true"></i>
-              <button data-mode="white" title="白模视图" aria-label="白模视图"><img class="mode-asset" src="/src/assets/shader-button-5.png" alt=""></button>
-              <button data-mode="material" class="active" title="纹理视图" aria-label="纹理视图"><img class="mode-asset" src="/src/assets/shader-button-8.png" alt=""></button>
+              <button data-mode="white" title="白模视图" aria-label="白模视图"><img class="mode-asset" src="/src/assets/shader-button-2.png" alt=""></button>
+              <button data-mode="material" class="active" title="纹理视图" aria-label="纹理视图"><img class="mode-asset" src="/src/assets/shader-button-3.png" alt=""></button>
+              <button class="view-settings-button" data-action="settings" type="button" title="显示设置" aria-label="显示设置"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16M8 3v6M16 9v6M11 15v6"/></svg></button>
+              <i aria-hidden="true"></i>
+              <button data-action="unlit" type="button" title="无光照" aria-label="无光照"><img class="mode-asset" src="/src/assets/shader-button-5.png" alt=""></button>
               <button data-mode="normal" title="法线视图" aria-label="法线视图"><img class="mode-asset" src="/src/assets/shader-button-6.png" alt=""></button>
+              <button data-mode="cartoon" type="button" title="卡通风格" aria-label="卡通风格"><img class="mode-asset" src="/src/assets/shader-button-7.png" alt=""></button>
+              <button data-mode="hologram" type="button" title="全息风格" aria-label="全息风格"><img class="mode-asset" src="/src/assets/shader-button-9.png" alt=""></button>
             </div>
+            <section class="display-settings-popover" id="displaySettings" aria-label="显示设置" aria-hidden="true">
+              <header><strong>显示设置</strong><button type="button" data-action="close-settings" aria-label="关闭显示设置">×</button></header>
+              <span>着色</span>
+              <div class="display-settings-options"><button type="button" data-shading="flat">平直</button><button type="button" data-shading="smooth">平滑</button></div>
+            </section>
             <div class="wire-settings" id="wireSettings" aria-label="线框设置">
               <label><span>线框粗细</span><input id="wireWidthInput" type="range" min="0.5" max="4" step="0.1" value="1"></label>
               <label><span>线框浓淡</span><input id="wireOpacityInput" type="range" min="0.1" max="1" step="0.05" value="0.8"></label>
