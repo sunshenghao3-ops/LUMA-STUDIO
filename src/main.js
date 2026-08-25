@@ -72,6 +72,14 @@ renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.1;
 dom.root.append(renderer.domElement);
+const modelPreviewScene=new THREE.Scene();
+const modelPreviewCamera=new THREE.PerspectiveCamera(32,1,.01,200);
+const modelPreviewRenderer=new THREE.WebGLRenderer({canvas:dom.modelPreview,antialias:true,alpha:false,preserveDrawingBuffer:true});
+modelPreviewRenderer.setPixelRatio(Math.min(window.devicePixelRatio,2));
+modelPreviewRenderer.setClearColor(0x161b25,1);
+modelPreviewScene.add(new THREE.HemisphereLight(0xe7ecff,0x161b27,2.1));
+const modelPreviewKey=new THREE.DirectionalLight(0xffffff,2.6);modelPreviewKey.position.set(3.6,5,5);modelPreviewScene.add(modelPreviewKey);
+let modelPreviewSnapshot='';
 
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
@@ -170,8 +178,9 @@ function loadAsset(asset) {
   if(!asset?.object)return;saveCurrentCameraState();if(asset.imported){state.displayMode='material';syncDisplayModeButtons();}detachTransforms();modelRoot.visible=true;modelPivotGroup.clear();const object=prepareAssetInstance(asset),normalized=new THREE.Box3().setFromObject(object);
   modelRoot.position.set(0,-normalized.min.y,0); modelRoot.rotation.set(0,0,0); modelRoot.scale.set(1,1,1); modelPivotGroup.rotation.set(0,0,0); modelPivotGroup.scale.set(1,1,1); modelPivotGroup.add(object);
   restoreAssetTransform(asset);
-  state.currentModel=object;state.currentAssetId=asset.id;state.selectedObject=null;applyDisplayMode(state.displayMode);detachTransforms();updateContextHelpers();renderAssets();renderSceneTree();renderInspector();if(!restoreAssetCameraState(asset))resetCameraView();updateSelectionBox();requestAnimationFrame(()=>{asset.preview=renderer.domElement.toDataURL('image/png');renderAssets();});
+  state.currentModel=object;state.currentAssetId=asset.id;state.selectedObject=null;applyDisplayMode(state.displayMode);detachTransforms();updateContextHelpers();renderAssets();renderSceneTree();renderInspector();if(!restoreAssetCameraState(asset))resetCameraView();updateSelectionBox();requestAnimationFrame(()=>{asset.preview=renderer.domElement.toDataURL('image/png');renderAssets();renderCurrentModelPreview();});
 }
+function renderCurrentModelPreview(){if(!dom.modelPreview||!state.currentModel)return;const size=112;modelPreviewRenderer.setSize(size,size,false);while(modelPreviewScene.children.length>2)modelPreviewScene.remove(modelPreviewScene.children[2]);const previewModel=SkeletonUtils.clone(state.currentModel);previewModel.traverse(child=>{if(child.isMesh)child.material=Array.isArray(child.material)?child.material.map(material=>material.clone()):child.material.clone();});const box=new THREE.Box3().setFromObject(previewModel),center=box.getCenter(new THREE.Vector3()),extent=box.getSize(new THREE.Vector3()),radius=Math.max(extent.x,extent.y,extent.z,.2),distance=radius/(2*Math.tan(THREE.MathUtils.degToRad(modelPreviewCamera.fov/2)))*1.5;previewModel.position.sub(center);modelPreviewScene.add(previewModel);modelPreviewCamera.position.set(0,radius*.04,distance);modelPreviewCamera.lookAt(0,0,0);modelPreviewCamera.updateProjectionMatrix();modelPreviewRenderer.render(modelPreviewScene,modelPreviewCamera);modelPreviewSnapshot=dom.modelPreview.toDataURL('image/png');}
 function syncDisplayModeButtons(){
   $$('#displayModes button').forEach(button=>button.classList.toggle('active',button.dataset.mode==='wire-toggle'?state.wireOverlay:button.dataset.mode===state.displayMode));
 }
@@ -296,7 +305,7 @@ function renderSceneTree(){
   if(model&&(!keyword||model.name.toLowerCase().includes(keyword)))rows.push(`<div class="tree-row ${state.selectedObject===state.currentModel?'active':''}" data-object="model"><button class="tree-main"><span class="model-mark">&#9662;&nbsp;&#9683;</span><span class="object-name">${model?.name||'\u6a21\u578b'}</span></button><button class="object-visibility ${modelRoot.visible?'':'hidden'}" data-visibility="model" title="${modelRoot.visible?'\u9690\u85cf\u6a21\u578b':'\u663e\u793a\u6a21\u578b'}"><span></span></button></div>`);
   rows.push('<div class="tree-divider"></div>');
   state.lights.forEach(({light},index)=>{if(!keyword||light.name.toLowerCase().includes(keyword)){const dot=light.userData.type==='ambient'?'gray':index===1?'blue':index===2?'purple':'';rows.push(`<div class="tree-row ${state.selectedObject===light?'active':''}" data-light="${light.uuid}"><button class="tree-main"><span class="tree-dot ${dot}"></span><span class="object-name">${light.name}</span></button>${light.userData.deletable?`<button class="light-delete" data-delete-light="${light.uuid}" title="\u5220\u9664\u706f\u5149" aria-label="\u5220\u9664\u706f\u5149"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 8v9m4-9v9M5 5h14M9 5l1-2h4l1 2m2 0-1 15H8L7 5"/></svg></button>`:''}<button class="object-visibility ${light.visible?'':'hidden'}" data-visibility="light" data-light-id="${light.uuid}" title="${light.visible?'\u9690\u85cf\u706f\u5149':'\u663e\u793a\u706f\u5149'}"><span></span></button></div>`);}});
-  rows.push('<div class="tree-divider"></div><div class="tree-row muted"><span class="tree-main"><span class="model-mark">&#9673;</span><span class="object-name">\u6444\u50cf\u673a</span></span></div><div class="tree-row muted"><span class="tree-main"><span class="model-mark">&#9638;</span><span class="object-name">\u80cc\u666f</span></span></div>');
+
   dom.tree.innerHTML=rows.join('');
   dom.tree.querySelector('[data-object="model"] .tree-main')?.addEventListener('click',()=>selectObject(state.currentModel));
   dom.tree.querySelectorAll('[data-light] .tree-main').forEach(button=>button.addEventListener('click',()=>selectObject(state.lights.find(item=>item.light.uuid===button.closest('[data-light]').dataset.light)?.light)));

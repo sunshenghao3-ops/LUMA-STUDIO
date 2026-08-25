@@ -57,13 +57,22 @@
 
           <div class="transform-tools floating-tools"><button id="moveTool" class="tool-button active"><kbd>W</kbd>移动</button><button id="rotateTool" class="tool-button"><kbd>E</kbd>旋转</button></div>
           <div class="display-mode-wrap">
-            <div class="segmented floating-display display-mode-icons" id="displayModes" aria-label="模型显示模式"><button data-mode="wire-toggle" class="wire-button" title="线框模式" aria-label="线框模式"><span>◎</span></button><i aria-hidden="true"></i><button data-mode="white" title="白模视图" aria-label="白模视图"><span>●</span></button><button data-mode="material" class="active" title="纹理视图" aria-label="纹理视图"><span>◒</span></button><button data-mode="normal" title="法线视图" aria-label="法线视图"><span>◉</span></button></div>
+            <div class="model-preview-card" aria-label="当前模型正面预览">
+              <canvas id="modelPreviewCanvas" width="112" height="112"></canvas>
+              <span>FRONT</span>
+            </div>
+            <div class="segmented floating-display display-mode-icons" id="displayModes" aria-label="模型显示模式">
+              <button data-mode="wire-toggle" class="wire-button" title="线框模式" aria-label="线框模式"><img src="/src/assets/shader-button-1.png" alt=""></button>
+              <i aria-hidden="true"></i>
+              <button data-mode="white" title="白模视图" aria-label="白模视图"><img class="mode-asset" src="/src/assets/shader-button-5.png" alt=""></button>
+              <button data-mode="material" class="active" title="纹理视图" aria-label="纹理视图"><img class="mode-asset" src="/src/assets/shader-button-8.png" alt=""></button>
+              <button data-mode="normal" title="法线视图" aria-label="法线视图"><img class="mode-asset" src="/src/assets/shader-button-6.png" alt=""></button>
+            </div>
             <div class="wire-settings" id="wireSettings" aria-label="线框设置">
               <label><span>线框粗细</span><input id="wireWidthInput" type="range" min="0.5" max="4" step="0.1" value="1"></label>
               <label><span>线框浓淡</span><input id="wireOpacityInput" type="range" min="0.1" max="1" step="0.05" value="0.8"></label>
             </div>
-          </div>
-          <div class="record-actions viewport-record-actions">
+          </div>          <div class="record-actions viewport-record-actions">
             <button class="queue-button" id="queueButton">&#x6279;&#x91CF;&#x5F55;&#x5236; <em id="selectedCount">0</em></button>
             <button class="record-button" id="recordButton"><i></i><span><b>&#x51C6;&#x5907;&#x5F55;&#x5236;</b><small>&#x663E;&#x793A;&#x5E76;&#x8C03;&#x6574;&#x5F55;&#x5236;&#x8303;&#x56F4;</small></span></button>
           </div>
