@@ -168,7 +168,13 @@ function prepareAssetInstance(asset){
   rememberMaterials(object);asset.instance=object;return object;
 }
 function loadAsset(asset) {
-  if(!asset?.object)return;saveCurrentCameraState();if(asset.imported){state.displayMode='material';syncDisplayModeButtons();}detachTransforms();modelRoot.visible=true;modelPivotGroup.clear();const object=prepareAssetInstance(asset),normalized=new THREE.Box3().setFromObject(object);
+  if(!asset?.object)return;saveCurrentCameraState();
+  // Imported files should always open in the solid material view.  The wireframe
+  // overlay is an opt-in inspection mode; carrying it over from another asset
+  // made a newly uploaded OBJ look like it only contained lines.
+  if(asset.imported){state.displayMode='material';syncDisplayModeButtons();}
+  if(asset.format==='obj'){state.wireOverlay=false;state.wireSettingsOpen=false;syncDisplayModeButtons();}
+  detachTransforms();modelRoot.visible=true;modelPivotGroup.clear();const object=prepareAssetInstance(asset),normalized=new THREE.Box3().setFromObject(object);
   modelRoot.position.set(0,-normalized.min.y,0); modelRoot.rotation.set(0,0,0); modelRoot.scale.set(1,1,1); modelPivotGroup.rotation.set(0,0,0); modelPivotGroup.scale.set(1,1,1); modelPivotGroup.add(object);
   restoreAssetTransform(asset);
   state.currentModel=object;state.currentAssetId=asset.id;state.selectedObject=null;applyDisplayMode(state.displayMode);detachTransforms();updateContextHelpers();renderAssets();renderSceneTree();renderInspector();if(!restoreAssetCameraState(asset))resetCameraView();updateSelectionBox();requestAnimationFrame(()=>{asset.preview=renderer.domElement.toDataURL('image/png');renderAssets();renderCurrentModelPreview();});
@@ -396,12 +402,41 @@ function renderPresets(){
 dom.preset.open=true;renderPresets();
 function resourceFileName(url){try{return decodeURIComponent(url).split(/[\\/]/).pop().split(/[?#]/)[0].toLowerCase();}catch{return url.split(/[\\/]/).pop().split(/[?#]/)[0].toLowerCase();}}
 function createResourceManager(files){const manager=new THREE.LoadingManager(),resources=new Map();files.forEach(file=>resources.set(file.name.toLowerCase(),URL.createObjectURL(file)));manager.setURLModifier(url=>resources.get(resourceFileName(url))||url);return manager;}
-function configureImportedObject(object){object.traverse(child=>{if(!child.isMesh)return;child.castShadow=true;child.receiveShadow=true;});object.userData.topology=inspectMeshTopology(object);return object;}
+function surfaceOnlyObjSource(source){
+  // OBJLoader stores faces and line primitives in the same parser object. If a
+  // face-based OBJ ends with an `l` or `p` record, it can turn the entire object
+  // into LineSegments. Keep these records only for true line-only assets.
+  const topology=inspectObjTopology(source);
+  if(!topology.faceCount)return{source,ignoredPrimitiveCount:0};
+  let ignoredPrimitiveCount=0;
+  const surfaceSource=source.replace(/^[ \t]*[lp]\s+.*(?:\r?\n|$)/gm,match=>{ignoredPrimitiveCount++;return '';});
+  return{source:surfaceSource,ignoredPrimitiveCount};
+}
+function configureImportedObject(object,{isObj=false}={}){
+  object.traverse(child=>{
+    if(!child.isMesh)return;
+    child.castShadow=true;child.receiveShadow=true;
+    // Some OBJ exporters omit vertex normals.  Three.js can still create the
+    // mesh, but lighting then produces a flat/black result that is easily
+    // mistaken for a wire-only model.  Rebuild normals only when needed.
+    if(child.geometry&&!child.geometry.getAttribute('normal'))child.geometry.computeVertexNormals();
+    if(isObj){
+      const materials=Array.isArray(child.material)?child.material:[child.material];
+      materials.filter(Boolean).forEach(material=>{
+        // OBJ assets are commonly double-sided (especially scanned or thin
+        // shells).  Preserve all other MTL properties while making both faces
+        // renderable in the viewport.
+        material.side=THREE.DoubleSide;material.needsUpdate=true;
+      });
+    }
+  });
+  object.userData.topology=inspectMeshTopology(object);return object;
+}
 async function parseModel(file,resourceFiles=[]){
   const extension=file.name.split('.').pop().toLowerCase(),manager=createResourceManager(resourceFiles);
   if(extension==='glb'){const buffer=await file.arrayBuffer();return await new Promise((resolve,reject)=>new GLTFLoader(manager).parse(buffer,'',gltf=>resolve(configureImportedObject(gltf.scene)),reject));}
   if(extension==='gltf'){const source=await file.text();return await new Promise((resolve,reject)=>new GLTFLoader(manager).parse(source,'',gltf=>resolve(configureImportedObject(gltf.scene)),reject));}
-  if(extension==='obj'){const source=await file.text(),loader=new OBJLoader(manager),mtlFile=resourceFiles.find(item=>/\.mtl$/i.test(item.name));if(mtlFile){const materials=new MTLLoader(manager).parse(await mtlFile.text(),'');materials.preload();loader.setMaterials(materials);}return attachObjTopology(configureImportedObject(loader.parse(source)),source);}
+  if(extension==='obj'){const source=await file.text(),loader=new OBJLoader(manager),mtlFile=resourceFiles.find(item=>/\.mtl$/i.test(item.name)),surfaceSource=surfaceOnlyObjSource(source);if(mtlFile){const materials=new MTLLoader(manager).parse(await mtlFile.text(),'');materials.preload();loader.setMaterials(materials);}const object=attachObjTopology(configureImportedObject(loader.parse(surfaceSource.source),{isObj:true}),source);object.userData.ignoredObjPrimitiveCount=surfaceSource.ignoredPrimitiveCount;return object;}
   if(extension==='fbx')return configureImportedObject(new FBXLoader(manager).parse(await file.arrayBuffer(),''));
   throw new Error('\u4e0d\u652f\u6301\u7684\u6a21\u578b\u683c\u5f0f');
 }
@@ -414,7 +449,7 @@ async function uploadModels(files){
   resources.forEach(file=>{const index=state.textureFiles.findIndex(item=>item.name.toLowerCase()===file.name.toLowerCase());if(index>=0)state.textureFiles[index]=file;else state.textureFiles.push(file);});
   const total=modelFiles.length;let imported=0,failed=0;
   for(const [index,file] of modelFiles.entries()){
-    const placeholder=addAsset(file.name.replace(/\.[^.]+$/,''),new THREE.Group(),'...',false);placeholder.imported=true;placeholder.status='解析中 '+(index+1)+'/'+total;renderAssets();
+    const placeholder=addAsset(file.name.replace(/\.[^.]+$/,''),new THREE.Group(),'...',false);placeholder.imported=true;placeholder.format=file.name.split('.').pop().toLowerCase();placeholder.status='解析中 '+(index+1)+'/'+total;renderAssets();
     try{placeholder.object=await parseModel(file,state.textureFiles);placeholder.topology=placeholder.object.userData.topology||inspectMeshTopology(placeholder.object);await createModelStorage(placeholder,file,resources);placeholder.icon='◫';placeholder.status=(file.size/1024/1024).toFixed(1)+' MB · '+topologyLabel(placeholder.topology);openAsset(placeholder);imported++;}
     catch(error){placeholder.status='加载或保存失败：'+error.message;placeholder.icon='!';failed++;}
     renderAssets();
