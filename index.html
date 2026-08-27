@@ -24,13 +24,14 @@
         <div id="sceneTree" class="scene-tree"></div>
         <section class="inspector" id="inspector"></section>
       </aside>
+      <button class="sidebar-expand left-expand" id="expandLeft" title="展开场景栏" aria-label="展开场景栏">›</button>
 
       <section class="stage-shell">
         <div class="viewport-wrap" id="viewportWrap">
           <div id="threeRoot"></div>
           <section class="viewport-controls" aria-label="预览与录制设置">
             <div class="viewport-settings">
-              <label>旋转方式<select id="rotationMode"><option value="single">单圈旋转</option><option value="none">不旋转</option></select></label>
+              <label>渲染设置<select id="rotationMode"><option value="counterclockwise" selected>逆时针旋转</option><option value="clockwise">顺时针旋转</option><option value="zoom-in">拉近</option><option value="zoom-out">拉远</option><option value="none">不旋转</option></select></label>
               <label>画面比例<select id="ratioSelect"><option value="16:9">16:9 横屏</option><option value="9:16">9:16 竖屏</option><option value="4:3">4:3 横屏</option><option value="1:1">1:1 方形</option><option value="free">自由尺寸</option></select></label>
               <label>渲染时长<div class="range-with-value"><input id="durationInput" type="range" min="4" max="60" value="8" /><output id="durationOutput">8 秒</output></div></label><label>帧率<select id="fpsSelect"><option value="24">24 FPS</option><option value="30" selected>30 FPS</option><option value="60">60 FPS</option></select></label><button class="preview-toggle active" id="previewToggle" aria-pressed="true">实时预览开启</button>
             </div>
@@ -87,6 +88,7 @@
             <button class="record-button" id="recordButton"><i></i><span><b>&#x51C6;&#x5907;&#x5F55;&#x5236;</b><small>&#x663E;&#x793A;&#x5E76;&#x8C03;&#x6574;&#x5F55;&#x5236;&#x8303;&#x56F4;</small></span></button>
           </div>
           <section class="animation-timeline" aria-label="&#x65CB;&#x8F6C;&#x52A8;&#x753B;&#x9884;&#x89C8;">
+            <button class="timeline-collapse" id="toggleBottom" type="button" title="隐藏帧数条与录制控件" aria-label="隐藏帧数条与录制控件" aria-expanded="true">⌄</button>
             <div class="timeline-transport">
               <button id="timelinePlay" class="timeline-play" aria-label="&#x64AD;&#x653E;&#x65CB;&#x8F6C;&#x9884;&#x89C8;" aria-pressed="false">&#9654;</button>
               <button class="timeline-step" id="timelinePrev" aria-label="&#x4E0A;&#x4E00;&#x5E27;">&#9664;</button>
@@ -113,6 +115,7 @@
         <div id="assetList" class="asset-list"></div>
         <section class="queue-card"><div class="queue-title"><strong>渲染队列</strong><span id="queueStatus">等待开始</span></div><div class="progress"><i id="queueProgress"></i></div><div class="queue-meta"><span><b id="queueDone">0</b> / <b id="queueTotal">0</b> 已完成</span><span id="queueEta">选择模型后开始</span></div><div id="downloadList" class="download-list"></div></section>
       </aside>
+      <button class="sidebar-expand right-expand" id="expandRight" title="展开资产栏" aria-label="展开资产栏">‹</button>
     </main>
   </div>
   <div class="popover light-popover" id="lightPopover">
