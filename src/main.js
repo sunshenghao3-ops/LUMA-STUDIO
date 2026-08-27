@@ -13,6 +13,7 @@ import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js';
 import { MTLLoader } from 'three/examples/jsm/loaders/MTLLoader.js';
 import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
+import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RectAreaLightUniformsLib } from 'three/examples/jsm/lights/RectAreaLightUniformsLib.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 
@@ -159,12 +160,23 @@ addAsset('\u94f6\u8272\u97f3\u7bb1',createSpeaker(),'\u25a3',true); addAsset('\u
 function cloneObject(source) { const clone=SkeletonUtils.clone(source); clone.traverse(child=>{if(!child.isMesh)return; child.material=Array.isArray(child.material)?child.material.map(m=>m.clone()):child.material.clone(); child.castShadow=true; child.receiveShadow=true;}); return clone; }
 function rememberMaterials(object) { object.traverse(child=>{if(child.isMesh)child.userData.baseMaterial=Array.isArray(child.material)?child.material.map(m=>m.clone()):child.material.clone();}); }
 function updateSelectionBox() { selectionBox.visible=state.selectedObject===state.currentModel && Boolean(state.currentModel); if(selectionBox.visible)selectionBox.setFromObject(modelRoot); }
+function renderableBounds(object){
+  const bounds=new THREE.Box3();let count=0;
+  object?.updateWorldMatrix(true,true);
+  object?.traverse(child=>{if(!child.isMesh||!child.visible)return;const position=child.geometry?.getAttribute('position');if(!position||!position.count)return;bounds.expandByObject(child);count++;});
+  return{bounds,count};
+}
 function prepareAssetInstance(asset){
   if(asset.instance)return asset.instance;
   const object=asset.imported?asset.object:cloneObject(asset.object);object.updateMatrixWorld(true);
-  const box=new THREE.Box3().setFromObject(object),center=box.getCenter(new THREE.Vector3()),size=box.getSize(new THREE.Vector3());
-  if(box.isEmpty()||!Number.isFinite(size.length()))throw new Error('Model contains no visible mesh');
-  object.position.sub(center);object.scale.setScalar(2.65/Math.max(size.x,size.y,size.z,.01));object.updateMatrixWorld(true);
+  const {bounds:box,count}=renderableBounds(object),size=box.getSize(new THREE.Vector3());
+  if(!count||box.isEmpty()||!Number.isFinite(size.length()))throw new Error('Model contains no visible mesh');
+  // Normalize in world space while retaining any scale authored by FBX/GLTF.
+  // Overwriting the imported root scale (for example an FBX scale of 100) and
+  // subtracting the pre-scale center caused assets to become tiny or move out
+  // of the camera frustum. Scale first, then recalculate and center the box.
+  object.scale.multiplyScalar(2.65/Math.max(size.x,size.y,size.z,.01));object.updateMatrixWorld(true);
+  const normalizedBox=renderableBounds(object).bounds;object.position.sub(normalizedBox.getCenter(new THREE.Vector3()));object.updateMatrixWorld(true);
   rememberMaterials(object);asset.instance=object;return object;
 }
 function loadAsset(asset) {
@@ -174,7 +186,7 @@ function loadAsset(asset) {
   // made a newly uploaded OBJ look like it only contained lines.
   if(asset.imported){state.displayMode='material';syncDisplayModeButtons();}
   if(asset.format==='obj'){state.wireOverlay=false;state.wireSettingsOpen=false;syncDisplayModeButtons();}
-  detachTransforms();modelRoot.visible=true;modelPivotGroup.clear();const object=prepareAssetInstance(asset),normalized=new THREE.Box3().setFromObject(object);
+  detachTransforms();modelRoot.visible=true;modelPivotGroup.clear();const object=prepareAssetInstance(asset),normalized=renderableBounds(object).bounds;
   modelRoot.position.set(0,-normalized.min.y,0); modelRoot.rotation.set(0,0,0); modelRoot.scale.set(1,1,1); modelPivotGroup.rotation.set(0,0,0); modelPivotGroup.scale.set(1,1,1); modelPivotGroup.add(object);
   restoreAssetTransform(asset);
   state.currentModel=object;state.currentAssetId=asset.id;state.selectedObject=null;applyDisplayMode(state.displayMode);detachTransforms();updateContextHelpers();renderAssets();renderSceneTree();renderInspector();if(!restoreAssetCameraState(asset))resetCameraView();updateSelectionBox();requestAnimationFrame(()=>{asset.preview=renderer.domElement.toDataURL('image/png');renderAssets();renderCurrentModelPreview();});
@@ -412,20 +424,28 @@ function surfaceOnlyObjSource(source){
   const surfaceSource=source.replace(/^[ \t]*[lp]\s+.*(?:\r?\n|$)/gm,match=>{ignoredPrimitiveCount++;return '';});
   return{source:surfaceSource,ignoredPrimitiveCount};
 }
-function configureImportedObject(object,{isObj=false}={}){
+function configureImportedObject(object,{isObj=false,isFbx=false}={}){
   object.traverse(child=>{
     if(!child.isMesh)return;
-    child.castShadow=true;child.receiveShadow=true;
+    child.visible=true;child.castShadow=true;child.receiveShadow=true;
     // Some OBJ exporters omit vertex normals.  Three.js can still create the
     // mesh, but lighting then produces a flat/black result that is easily
     // mistaken for a wire-only model.  Rebuild normals only when needed.
-    if(child.geometry&&!child.geometry.getAttribute('normal'))child.geometry.computeVertexNormals();
-    if(isObj){
+    if(child.geometry){
+      if(!child.geometry.getAttribute('normal'))child.geometry.computeVertexNormals();
+      // Imported meshes often contain a normal per split face corner. Rebuild
+      // smooth, crease-aware normals for static meshes to remove striped
+      // lighting while retaining hard edges on the sculpted details.
+      if(!child.isSkinnedMesh&&!child.morphTargetInfluences){
+        try{const smoothed=toCreasedNormals(child.geometry,THREE.MathUtils.degToRad(72));if(smoothed!==child.geometry){child.geometry.dispose();child.geometry=smoothed;}}catch(error){console.warn('normal smoothing skipped',error);}
+      }
+    }
+    if(isObj||isFbx){
       const materials=Array.isArray(child.material)?child.material:[child.material];
       materials.filter(Boolean).forEach(material=>{
-        // OBJ assets are commonly double-sided (especially scanned or thin
-        // shells).  Preserve all other MTL properties while making both faces
-        // renderable in the viewport.
+        // Imported assets are commonly double-sided (especially scanned or
+        // thin shells). Preserve all other material properties while making
+        // both faces renderable in the viewport.
         material.side=THREE.DoubleSide;material.needsUpdate=true;
       });
     }
@@ -437,7 +457,7 @@ async function parseModel(file,resourceFiles=[]){
   if(extension==='glb'){const buffer=await file.arrayBuffer();return await new Promise((resolve,reject)=>new GLTFLoader(manager).parse(buffer,'',gltf=>resolve(configureImportedObject(gltf.scene)),reject));}
   if(extension==='gltf'){const source=await file.text();return await new Promise((resolve,reject)=>new GLTFLoader(manager).parse(source,'',gltf=>resolve(configureImportedObject(gltf.scene)),reject));}
   if(extension==='obj'){const source=await file.text(),loader=new OBJLoader(manager),mtlFile=resourceFiles.find(item=>/\.mtl$/i.test(item.name)),surfaceSource=surfaceOnlyObjSource(source);if(mtlFile){const materials=new MTLLoader(manager).parse(await mtlFile.text(),'');materials.preload();loader.setMaterials(materials);}const object=attachObjTopology(configureImportedObject(loader.parse(surfaceSource.source),{isObj:true}),source);object.userData.ignoredObjPrimitiveCount=surfaceSource.ignoredPrimitiveCount;return object;}
-  if(extension==='fbx')return configureImportedObject(new FBXLoader(manager).parse(await file.arrayBuffer(),''));
+  if(extension==='fbx')return configureImportedObject(new FBXLoader(manager).parse(await file.arrayBuffer(),''),{isFbx:true});
   throw new Error('\u4e0d\u652f\u6301\u7684\u6a21\u578b\u683c\u5f0f');
 }
 async function saveFileToFolder(folder,file,name=file.name){const fileHandle=await folder.getFileHandle(name,{create:true}),writer=await fileHandle.createWritable();try{await writer.write(file);}finally{await writer.close();}}
