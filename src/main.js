@@ -13,7 +13,6 @@ import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js';
 import { MTLLoader } from 'three/examples/jsm/loaders/MTLLoader.js';
 import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
-import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RectAreaLightUniformsLib } from 'three/examples/jsm/lights/RectAreaLightUniformsLib.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 
@@ -184,8 +183,12 @@ function loadAsset(asset) {
   // Imported files should always open in the solid material view.  The wireframe
   // overlay is an opt-in inspection mode; carrying it over from another asset
   // made a newly uploaded OBJ look like it only contained lines.
-  if(asset.imported){state.displayMode='material';syncDisplayModeButtons();}
-  if(asset.format==='obj'){state.wireOverlay=false;state.wireSettingsOpen=false;syncDisplayModeButtons();}
+  if(asset.imported){
+    state.displayMode='material';
+    // Wireframe is an explicit inspection overlay. Never carry it into a
+    // freshly imported asset, where dense topology can look like broken shading.
+    state.wireOverlay=false;state.wireSettingsOpen=false;syncDisplayModeButtons();
+  }
   detachTransforms();modelRoot.visible=true;modelPivotGroup.clear();const object=prepareAssetInstance(asset),normalized=renderableBounds(object).bounds;
   modelRoot.position.set(0,-normalized.min.y,0); modelRoot.rotation.set(0,0,0); modelRoot.scale.set(1,1,1); modelPivotGroup.rotation.set(0,0,0); modelPivotGroup.scale.set(1,1,1); modelPivotGroup.add(object);
   restoreAssetTransform(asset);
@@ -431,22 +434,17 @@ function configureImportedObject(object,{isObj=false,isFbx=false}={}){
     // Some OBJ exporters omit vertex normals.  Three.js can still create the
     // mesh, but lighting then produces a flat/black result that is easily
     // mistaken for a wire-only model.  Rebuild normals only when needed.
-    if(child.geometry){
-      if(!child.geometry.getAttribute('normal'))child.geometry.computeVertexNormals();
-      // Imported meshes often contain a normal per split face corner. Rebuild
-      // smooth, crease-aware normals for static meshes to remove striped
-      // lighting while retaining hard edges on the sculpted details.
-      if(!child.isSkinnedMesh&&!child.morphTargetInfluences){
-        try{const smoothed=toCreasedNormals(child.geometry,THREE.MathUtils.degToRad(72));if(smoothed!==child.geometry){child.geometry.dispose();child.geometry=smoothed;}}catch(error){console.warn('normal smoothing skipped',error);}
-      }
-    }
+    const position=child.geometry?.getAttribute('position'),normal=child.geometry?.getAttribute('normal');
+    // Preserve authored FBX/OBJ normals when they are valid. Rebuilding them
+    // indiscriminately can introduce visible striping on dense sculpt meshes.
+    if(position&&(!normal||normal.count!==position.count))child.geometry.computeVertexNormals();
     if(isObj||isFbx){
       const materials=Array.isArray(child.material)?child.material:[child.material];
       materials.filter(Boolean).forEach(material=>{
         // Imported assets are commonly double-sided (especially scanned or
         // thin shells). Preserve all other material properties while making
         // both faces renderable in the viewport.
-        material.side=THREE.DoubleSide;material.needsUpdate=true;
+        material.side=THREE.DoubleSide;material.flatShading=false;material.needsUpdate=true;
       });
     }
   });
