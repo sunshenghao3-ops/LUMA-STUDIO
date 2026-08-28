@@ -143,6 +143,7 @@ html,body{color-scheme:dark}
 .light-delete{width:22px;height:22px;margin-left:auto;margin-right:2px;padding:0;border:0;border-radius:5px;background:transparent;color:#8c95a5;font-size:16px;line-height:20px;cursor:pointer}.light-delete:hover{background:#6e2938;color:#fff}.tree-row.active .light-delete{color:#d8cfff}
 .inspector:after{height:30px;cursor:ns-resize}.inspector:before{pointer-events:none}
 .timeline-current-frame{display:flex;align-items:center;gap:6px;margin-left:14px;color:rgba(200,206,216,.8);font-size:10px}.timeline-current-frame input{width:54px;height:22px;padding:0 7px;border:1px solid rgba(74,82,96,.8);border-radius:5px;background:#20252e;color:#f0f2f6;text-align:center;font:inherit}.timeline-current-frame input:focus{outline:1px solid #8174e9;border-color:#8174e9}
+.timeline-speed{display:flex;align-items:center;gap:6px;margin-left:8px;color:rgba(200,206,216,.8);font-size:10px;white-space:nowrap}.timeline-speed select{width:54px;height:22px;padding:0 5px;border:1px solid rgba(74,82,96,.8);border-radius:5px;background:#20252e;color:#f0f2f6;font:inherit;cursor:pointer;color-scheme:dark}.timeline-speed select:hover{border-color:rgba(128,116,233,.86);background:#252a35}.timeline-speed select:focus{outline:1px solid #8174e9;border-color:#8174e9}
 
 .light-delete{display:grid;place-items:center}.light-delete svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 

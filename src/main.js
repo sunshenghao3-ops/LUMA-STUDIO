@@ -26,7 +26,7 @@ const dom = {
   record: $('#recordButton'), queue: $('#queueButton'), frame: $('#recordFrame'), ratio: $('#ratioSelect'), ratioLabel: $('#frameRatioLabel'),
   duration: $('#durationInput'), durationOut: $('#durationOutput'), fps: $('#fpsSelect'), preview: $('#previewToggle'), queueStatus: $('#queueStatus'), queueProgress: $('#queueProgress'),
   queueDone: $('#queueDone'), queueTotal: $('#queueTotal'), queueEta: $('#queueEta'), downloads: $('#downloadList'), historyFolderButton: $('#historyFolderButton'), changeHistoryFolderButton: $('#changeHistoryFolderButton'), historyFolderInput: $('#historyFolderInput'), historyFolderStatus: $('#historyFolderStatus'),
-  preset: $('#presetPopover'), presetList: $('#presetList'), lightPopover: $('#lightPopover'), toast: $('#toast'), gizmo: $('#viewGizmo'), rotation: $('#rotationMode'), timelinePlay: $('#timelinePlay'), timelineProgress: $('#timelineProgress'), timelineTime: $('#timelineTime'), timelineRuler: $('#timelineRuler'), timelinePlayhead: $('#timelinePlayhead'), timelineEndFrame: $('#timelineEndFrame'), currentFrameInput: $('#currentFrameInput'), timelinePrev: $('#timelinePrev'), timelineNext: $('#timelineNext'), modelPreview: $('#modelPreviewImage')
+  preset: $('#presetPopover'), presetList: $('#presetList'), lightPopover: $('#lightPopover'), toast: $('#toast'), gizmo: $('#viewGizmo'), rotation: $('#rotationMode'), timelinePlay: $('#timelinePlay'), timelineProgress: $('#timelineProgress'), timelineTime: $('#timelineTime'), timelineRuler: $('#timelineRuler'), timelinePlayhead: $('#timelinePlayhead'), timelineEndFrame: $('#timelineEndFrame'), currentFrameInput: $('#currentFrameInput'), timelinePrev: $('#timelinePrev'), timelineNext: $('#timelineNext'), previewSpeed: $('#previewSpeed'), modelPreview: $('#modelPreviewImage')
 };
 
 const folderButtonSelector='#historyFolderButton,#changeHistoryFolderButton';
@@ -148,7 +148,7 @@ const selectionBox = new THREE.BoxHelper(modelRoot, '#ff9d40'); selectionBox.vis
 
 const state = {
   assets: [], currentAssetId:null, currentModel:null, displayMode:'material', lights:[], selectedObject:null, textureFiles:[],
-  recording:null, batchRunning:false, recordStage:'idle', previewPlaying:false, previewProgress:0, previewLastTime:0, activeTool:'move', transformDragging:false, cameraPan:{x:0,y:0}, previewEnabled:true, fps:30,
+  recording:null, batchRunning:false, recordStage:'idle', previewPlaying:false, previewProgress:0, previewLastTime:0, previewSpeed:1, activeTool:'move', transformDragging:false, cameraPan:{x:0,y:0}, previewEnabled:true, fps:30,
   presetName:'\u67d4\u5149\u6444\u5f71\u68da', customPresets:JSON.parse(localStorage.getItem('luma-presets') || '[]'),
   frame:{ x:.5, y:.49, scale:1 }, previewStartTransform:null, previewStartCamera:null, toolbarVisualMode:null, shadingMode:'smooth', unlit:false, displaySettingsOpen:false, wireOverlay:false, wireMode:'feature', wireWidth:1, wireOpacity:.8, wireSettingsOpen:false, previewQuality:null, history:[], redo:[], frames:0, fpsTime:performance.now(), historyFolderHandle:null, historyFolderName:''
 };
@@ -277,36 +277,95 @@ function rebuildWireframe(){
 }
 function removeClayEdges(object){object?.traverse(child=>{const edges=child.userData.clayEdges;if(!edges)return;child.remove(edges);edges.geometry.dispose();edges.material.dispose();delete child.userData.clayEdges;});}
 function addClayEdges(object){object?.traverse(child=>{if(!child.isMesh||child.userData.clayEdges)return;const geometry=new THREE.EdgesGeometry(child.geometry,28);if(!geometry.getAttribute('position')?.count){geometry.dispose();return;}const edges=new THREE.LineSegments(geometry,new THREE.LineBasicMaterial({color:'#4f555c',transparent:true,opacity:.24,depthTest:true,depthWrite:false}));edges.name='ClayEdges';edges.renderOrder=3;edges.scale.setScalar(1.0008);child.add(edges);child.userData.clayEdges=edges;});}
-function createClayMaterial(sourceMaterial){const material=new THREE.MeshStandardMaterial({color:'#c2c8d0',roughness:.96,metalness:0,envMapIntensity:0});if(sourceMaterial){material.normalMap=sourceMaterial.normalMap||null;material.normalScale=sourceMaterial.normalScale?.clone?.()||new THREE.Vector2(1,1);material.aoMap=sourceMaterial.aoMap||null;material.aoMapIntensity=sourceMaterial.aoMapIntensity??1;material.bumpMap=sourceMaterial.bumpMap||null;material.bumpScale=sourceMaterial.bumpScale??1;material.displacementMap=sourceMaterial.displacementMap||null;material.displacementScale=sourceMaterial.displacementScale??0;material.displacementBias=sourceMaterial.displacementBias??0;material.alphaMap=sourceMaterial.alphaMap||null;material.transparent=sourceMaterial.transparent===true;material.opacity=sourceMaterial.opacity??1;material.side=sourceMaterial.side??THREE.FrontSide;}return material;}
+function createClayMaterial(sourceMaterial){const material=new THREE.MeshStandardMaterial({color:'#c2c8d0',roughness:.96,metalness:0,envMapIntensity:0});if(sourceMaterial){material.normalMap=sourceMaterial.normalMap||null;material.normalScale=sourceMaterial.normalScale?.clone?.()||new THREE.Vector2(1,1);material.aoMap=sourceMaterial.aoMap||null;material.aoMapIntensity=sourceMaterial.aoMapIntensity??1;material.bumpMap=sourceMaterial.bumpMap||null;material.bumpScale=sourceMaterial.bumpScale??1;material.displacementMap=sourceMaterial.displacementMap||null;material.displacementScale=sourceMaterial.displacementScale??0;material.displacementBias=sourceMaterial.displacementBias??0;material.alphaMap=sourceMaterial.alphaMap||null;const hasCutout=Boolean(sourceMaterial.alphaMap)&&sourceMaterial.alphaTest>0;material.transparent=hasCutout&&sourceMaterial.transparent===true;material.opacity=hasCutout?sourceMaterial.opacity??1:1;material.alphaTest=hasCutout?sourceMaterial.alphaTest:0;material.depthWrite=true;material.side=sourceMaterial.side??THREE.FrontSide;}return material;}
 function clayMaterials(baseMaterial){return Array.isArray(baseMaterial)?baseMaterial.map(createClayMaterial):createClayMaterial(baseMaterial);}
-function setClayStudioLighting(enabled){clayStudioLights.visible=enabled;foundationLight.visible=!enabled;foundationKeyLight.visible=!enabled;foundationRimLight.visible=!enabled;hemisphere.visible=!enabled;state.lights.forEach(({light})=>{if(enabled){light.userData.clayVisible=light.visible;light.visible=false;}else if(light.userData.clayVisible!==undefined){light.visible=light.userData.clayVisible;delete light.userData.clayVisible;}});}
+function setClayStudioLighting(enabled){clayStudioLights.visible=enabled;}
 function normalMaterials(baseMaterial){const create=source=>{const material=new THREE.MeshNormalMaterial({flatShading:false,side:source?.side??THREE.FrontSide});material.normalMap=source?.normalMap||null;material.normalMapType=source?.normalMapType??THREE.TangentSpaceNormalMap;material.normalScale.copy(source?.normalScale||new THREE.Vector2(1,1));return material;};return Array.isArray(baseMaterial)?baseMaterial.map(create):create(baseMaterial);}
 function refreshViewportLighting(){
   const clayMode=state.displayMode==='white'||state.displayMode==='sketch';
-  setClayStudioLighting(clayMode);
-  const userLightsEnabled=state.previewEnabled&&!state.unlit&&!clayMode;
+  // White/sketch modes change the material only.  Keep the active scene
+  // lights so their direction and colour remain useful while inspecting a
+  // model.  The neutral studio rig is a fallback for an unlit scene.
+  const userLightsEnabled=state.previewEnabled&&!state.unlit;
+  const hasEnabledUserLights=state.lights.some(({light})=>light.userData.enabled!==false);
+  const useClayFallback=clayMode&&!state.unlit&&(!state.previewEnabled||!hasEnabledUserLights);
+  setClayStudioLighting(useClayFallback);
   state.lights.forEach(({light})=>{
     light.visible=userLightsEnabled&&light.userData.enabled!==false;
     if(light.shadow)light.shadow.needsUpdate=true;
   });
-  const foundationEnabled=!clayMode;
+  const foundationEnabled=!clayMode&&!useClayFallback;
   foundationLight.visible=foundationEnabled;foundationKeyLight.visible=foundationEnabled;foundationRimLight.visible=foundationEnabled;hemisphere.visible=foundationEnabled;
   if(foundationEnabled){
     foundationLight.intensity=state.previewEnabled?.82:2.2;
     foundationKeyLight.intensity=state.previewEnabled?1.15:0;
     foundationRimLight.intensity=state.previewEnabled?.42:0;
   }
-  renderer.shadowMap.enabled=state.previewEnabled&&!state.unlit&&!clayMode;
+  renderer.shadowMap.enabled=state.previewEnabled&&!state.unlit;
   renderer.shadowMap.needsUpdate=true;
   foundationKeyLight.shadow.needsUpdate=true;
-  state.currentModel?.traverse(child=>{if(child.isMesh){child.castShadow=false;child.receiveShadow=state.previewEnabled&&!state.unlit&&!clayMode;}});
+  state.currentModel?.traverse(child=>{if(child.isMesh){child.castShadow=false;child.receiveShadow=state.previewEnabled&&!state.unlit;}});
+}
+function buildSmoothShadingNormals(geometry){
+  const position=geometry?.getAttribute('position');
+  if(!position||position.count<3)return false;
+  const cached=geometry.userData.smoothShadingNormals;
+  if(cached?.position===position&&cached.version===position.version)return true;
+
+  const index=geometry.index,triangleCount=Math.floor((index?.count||position.count)/3);
+  if(!triangleCount)return false;
+
+  // Some importers split every triangle corner so that UV seams and per-face
+  // normals can be stored independently. `flatShading=false` alone cannot
+  // smooth those meshes because their duplicate vertices never share a normal.
+  // Group only matching positions, then write the averaged normal back to the
+  // existing vertices. This deliberately leaves indices, UVs, skin weights,
+  // vertex colours and material groups untouched.
+  geometry.computeBoundingBox();
+  const bounds=geometry.boundingBox,size=bounds.getSize(new THREE.Vector3());
+  const positionTolerance=Math.max(size.length()*1e-7,1e-7);
+  const positionScale=1/positionTolerance,vertexGroups=new Uint32Array(position.count),groups=new Map(),normalSums=[];
+  let groupCount=0;
+  for(let vertex=0;vertex<position.count;vertex++){
+    const key=`${Math.round(position.getX(vertex)*positionScale)},${Math.round(position.getY(vertex)*positionScale)},${Math.round(position.getZ(vertex)*positionScale)}`;
+    let group=groups.get(key);
+    if(group===undefined){group=groupCount++;groups.set(key,group);normalSums.push(0,0,0);}
+    vertexGroups[vertex]=group;
+  }
+
+  const addFaceNormal=(vertex,normalX,normalY,normalZ)=>{
+    const offset=vertexGroups[vertex]*3;
+    normalSums[offset]+=normalX;normalSums[offset+1]+=normalY;normalSums[offset+2]+=normalZ;
+  };
+  for(let triangle=0;triangle<triangleCount;triangle++){
+    const offset=triangle*3,a=index?index.getX(offset):offset,b=index?index.getX(offset+1):offset+1,c=index?index.getX(offset+2):offset+2;
+    const abX=position.getX(b)-position.getX(a),abY=position.getY(b)-position.getY(a),abZ=position.getZ(b)-position.getZ(a);
+    const acX=position.getX(c)-position.getX(a),acY=position.getY(c)-position.getY(a),acZ=position.getZ(c)-position.getZ(a);
+    const normalX=abY*acZ-abZ*acY,normalY=abZ*acX-abX*acZ,normalZ=abX*acY-abY*acX;
+    if(normalX*normalX+normalY*normalY+normalZ*normalZ<1e-20)continue;
+    addFaceNormal(a,normalX,normalY,normalZ);addFaceNormal(b,normalX,normalY,normalZ);addFaceNormal(c,normalX,normalY,normalZ);
+  }
+
+  const previousNormal=geometry.getAttribute('normal'),smoothNormals=new Float32Array(position.count*3);
+  for(let vertex=0;vertex<position.count;vertex++){
+    const groupOffset=vertexGroups[vertex]*3,normalX=normalSums[groupOffset],normalY=normalSums[groupOffset+1],normalZ=normalSums[groupOffset+2],length=Math.hypot(normalX,normalY,normalZ),normalOffset=vertex*3;
+    if(length>1e-10){smoothNormals[normalOffset]=normalX/length;smoothNormals[normalOffset+1]=normalY/length;smoothNormals[normalOffset+2]=normalZ/length;continue;}
+    // Coincident, opposing surfaces can cancel each other out. Keep their
+    // authored normal rather than introducing a black or invalid surface.
+    smoothNormals[normalOffset]=previousNormal?previousNormal.getX(vertex):0;
+    smoothNormals[normalOffset+1]=previousNormal?previousNormal.getY(vertex):1;
+    smoothNormals[normalOffset+2]=previousNormal?previousNormal.getZ(vertex):0;
+  }
+  geometry.setAttribute('normal',new THREE.Float32BufferAttribute(smoothNormals,3));
+  geometry.userData.smoothShadingNormals={position,version:position.version};
+  return true;
 }
 function applyDisplayMode(mode) {
   if(mode==='wire-toggle'){const topology=currentTopology();if(!state.wireOverlay&&(topology?.triangleCount||0)>200000){toast('线框未显示',`模型包含 ${(topology.triangleCount||0).toLocaleString()} 个三角面，超过 200,000 面上限`);return;}state.wireOverlay=!state.wireOverlay;syncDisplayModeButtons();rebuildWireframe();return;}
   state.displayMode=mode;syncDisplayModeButtons();if(!state.currentModel)return;const whiteMode=mode==='white',normalMode=mode==='normal',cartoonMode=mode==='cartoon',sketchMode=mode==='sketch',hologramMode=mode==='hologram';
-  scene.environmentIntensity=state.unlit?.05:(whiteMode||normalMode||sketchMode?0:.7);renderer.toneMappingExposure=state.unlit?1:((whiteMode||normalMode||sketchMode)?.92:1.1);state.currentModel.traverse(child=>{if(!child.isMesh)return;const base=child.userData.baseMaterial;let next=mode==='material'?(Array.isArray(base)?base.map(material=>material.clone()):base.clone()):whiteMode?clayMaterials(base):normalMode?normalMaterials(base):sketchMode?clayMaterials(base):Array.isArray(base)?base.map(material=>material.clone()):base.clone();const materials=Array.isArray(next)?next:[next];if(cartoonMode)materials.forEach(mat=>{mat.color.set('#7d89ff');mat.roughness=.9;mat.metalness=0;});if(sketchMode)materials.forEach(mat=>{mat.color.set('#bcc0c5');mat.roughness=1;mat.metalness=0;});if(hologramMode)materials.forEach(mat=>{mat.color.set('#54e7e0');mat.emissive?.set('#155b75');mat.emissiveIntensity=.65;mat.transparent=true;mat.opacity=.82;});materials.forEach(mat=>{mat.flatShading=state.shadingMode==='flat';mat.needsUpdate=true;});child.material=next;});refreshViewportLighting();rebuildWireframe();
+  scene.environmentIntensity=state.unlit?.05:(whiteMode||normalMode||sketchMode?0:.7);renderer.toneMappingExposure=state.unlit?1:((whiteMode||normalMode||sketchMode)?.92:1.1);state.currentModel.traverse(child=>{if(!child.isMesh)return;if(state.shadingMode==='smooth')buildSmoothShadingNormals(child.geometry);const base=child.userData.baseMaterial;let next=mode==='material'?(Array.isArray(base)?base.map(material=>material.clone()):base.clone()):whiteMode?clayMaterials(base):normalMode?normalMaterials(base):sketchMode?clayMaterials(base):Array.isArray(base)?base.map(material=>material.clone()):base.clone();const materials=Array.isArray(next)?next:[next];if(cartoonMode)materials.forEach(mat=>{mat.color.set('#7d89ff');mat.roughness=.9;mat.metalness=0;});if(sketchMode)materials.forEach(mat=>{mat.color.set('#bcc0c5');mat.roughness=1;mat.metalness=0;});if(hologramMode)materials.forEach(mat=>{mat.color.set('#54e7e0');mat.emissive?.set('#155b75');mat.emissiveIntensity=.65;mat.transparent=true;mat.opacity=.82;});materials.forEach(mat=>{mat.flatShading=state.shadingMode==='flat';mat.needsUpdate=true;});child.material=next;});refreshViewportLighting();rebuildWireframe();
 }
-function applyShadingMode(mode){state.shadingMode=mode;state.currentModel?.traverse(child=>{if(!child.isMesh)return;const materials=Array.isArray(child.material)?child.material:[child.material];materials.forEach(mat=>{mat.flatShading=mode==='flat';mat.needsUpdate=true;});});syncDisplayModeButtons();}
+function applyShadingMode(mode){state.shadingMode=mode;state.currentModel?.traverse(child=>{if(!child.isMesh)return;if(mode==='smooth')buildSmoothShadingNormals(child.geometry);const materials=Array.isArray(child.material)?child.material:[child.material];materials.forEach(mat=>{mat.flatShading=mode==='flat';mat.needsUpdate=true;});});syncDisplayModeButtons();}
 function setUnlit(enabled){state.unlit=enabled;scene.environmentIntensity=enabled?.7:(state.displayMode==='white'||state.displayMode==='normal'?0:.7);refreshViewportLighting();syncDisplayModeButtons();}
 function cameraFitDistance(box,padding=1.45){const size=box.getSize(new THREE.Vector3()),verticalFov=THREE.MathUtils.degToRad(camera.fov),horizontalFov=2*Math.atan(Math.tan(verticalFov/2)*Math.max(camera.aspect,.01)),fitHeight=size.y/(2*Math.tan(verticalFov/2)),fitWidth=size.x/(2*Math.tan(horizontalFov/2)),depth=Math.max(size.z,.01);return(Math.max(fitHeight,fitWidth)+depth/2)*padding;}
 function restorePreviewTransform(){if(!state.previewStartTransform)return false;modelRoot.position.copy(state.previewStartTransform.position);modelPivotGroup.quaternion.copy(state.previewStartTransform.quaternion);modelPivotGroup.scale.copy(state.previewStartTransform.scale);if(state.previewStartCamera)applyRecordingCameraSnapshot(state.previewStartCamera);updateModelBasis();return true;}
@@ -327,7 +386,7 @@ function createLight(type='spot',options={}) {
   if(!['ambient','rect'].includes(type)){ light.castShadow=true; light.shadow.mapSize.set(2048,2048); light.shadow.bias=-0.00015; light.shadow.normalBias=.025; }
   scene.add(light);
   if(type==='spot')helper=new THREE.SpotLightHelper(light,'#ffbd73'); else if(type==='point')helper=new THREE.PointLightHelper(light,.18,'#77a7ff'); else if(type==='directional')helper=new THREE.DirectionalLightHelper(light,.5,'#ae81ff');
-  if(helper){helper.userData.lightId=light.uuid;helper.visible=false;lightHelpers.add(helper);} const entry={light,helper}; state.lights.push(entry); syncDirectionalTarget(light); return light;
+  if(helper){helper.userData.lightId=light.uuid;helper.visible=false;lightHelpers.add(helper);} const entry={light,helper}; state.lights.push(entry); syncDirectionalTarget(light); refreshViewportLighting(); return light;
 }
 function syncDirectionalTarget(light){ if(!light||!['spot','directional'].includes(light.userData.type))return; const direction=new THREE.Vector3(0,0,-1).applyQuaternion(light.quaternion).normalize(); light.target.position.copy(light.position).addScaledVector(direction,4); light.target.updateMatrixWorld(); }
 function syncDirectionalTargets(){ state.lights.forEach(({light})=>syncDirectionalTarget(light)); }
@@ -388,7 +447,7 @@ function renderSceneTree(){
     const finish=commit=>{const value=input.value.trim();if(commit&&value)light.name=value;renderSceneTree();renderInspector();};
     input.addEventListener('keydown',keyEvent=>{keyEvent.stopPropagation();if(keyEvent.key==='Enter')finish(true);if(keyEvent.key==='Escape')finish(false);});input.addEventListener('blur',()=>finish(true));
   }));
-  dom.tree.querySelectorAll('[data-visibility="light"]').forEach(button=>button.addEventListener('click',()=>{const entry=state.lights.find(item=>item.light.uuid===button.dataset.lightId);if(!entry)return;entry.light.visible=!entry.light.visible;entry.light.userData.enabled=entry.light.visible;if(entry.helper)entry.helper.visible=entry.light.visible&&state.selectedObject===entry.light;if(!entry.light.visible&&state.selectedObject===entry.light)clearSelection();else renderSceneTree();}));
+  dom.tree.querySelectorAll('[data-visibility="light"]').forEach(button=>button.addEventListener('click',()=>{const entry=state.lights.find(item=>item.light.uuid===button.dataset.lightId);if(!entry)return;entry.light.visible=!entry.light.visible;entry.light.userData.enabled=entry.light.visible;if(entry.helper)entry.helper.visible=entry.light.visible&&state.selectedObject===entry.light;if(!entry.light.visible&&state.selectedObject===entry.light)clearSelection();else renderSceneTree();refreshViewportLighting();}));
 }
 function renderInspector(){
   const object=state.selectedObject;
@@ -403,7 +462,7 @@ function renderInspector(){
   const typeName={spot:'聚光灯',point:'点光源',directional:'方向光',ambient:'环境光',rect:'柔光箱'}[object.userData.type]||'灯光',position=object.position,rotation=object.rotation;
   dom.inspector.innerHTML=`<h3><span class="tree-dot"></span><input id="lightName" class="inline-name" value="${object.name}"><button id="deleteLight" aria-label="删除灯光">删除</button></h3><label>灯光类型<select disabled><option>${typeName}</option></select></label><label>灯光状态<select id="lightVisible"><option value="on" ${object.userData.enabled?'selected':''}>启用</option><option value="off" ${!object.userData.enabled?'selected':''}>禁用</option></select></label><label>亮度 <b id="levelValue">${object.userData.level}%</b><input class="range" id="lightLevel" type="range" min="0" max="100" value="${object.userData.level}"></label><label>颜色<input id="lightColor" type="color" value="#${object.color.getHexString()}"></label>${object.userData.type==='spot'?`<label>光束角度 <b id="angleValue">${Math.round(THREE.MathUtils.radToDeg(object.angle))}°</b><input class="range" id="lightAngle" type="range" min="5" max="100" value="${THREE.MathUtils.radToDeg(object.angle)}"></label>`:''} ${object.userData.type!=='ambient'?`<div class="coord-grid">${['x','y','z'].map(axis=>`<label>${axis.toUpperCase()}<input class="number-input coord" data-axis="${axis}" value="${position[axis].toFixed(1)}"></label>`).join('')}</div><div class="coord-grid">${['x','y','z'].map(axis=>`<label>R${axis.toUpperCase()}<input class="number-input rotation" data-axis="${axis}" value="${THREE.MathUtils.radToDeg(rotation[axis]).toFixed(0)}"></label>`).join('')}</div>`:''} `;
   $('#lightName').onchange=e=>{object.name=e.target.value.trim()||typeName;renderSceneTree();};
-  $('#lightVisible').onchange=e=>{object.userData.enabled=e.target.value==='on';object.visible=object.userData.enabled;const entry=state.lights.find(item=>item.light===object);if(entry?.helper)entry.helper.visible=object.userData.enabled&&state.selectedObject===object;renderSceneTree();};
+  $('#lightVisible').onchange=e=>{object.userData.enabled=e.target.value==='on';object.visible=object.userData.enabled;const entry=state.lights.find(item=>item.light===object);if(entry?.helper)entry.helper.visible=object.userData.enabled&&state.selectedObject===object;renderSceneTree();refreshViewportLighting();};
   $('#lightLevel').oninput=e=>{object.userData.level=Number(e.target.value);object.intensity=actualIntensity(object.userData.type,object.userData.level);$('#levelValue').textContent=e.target.value+'%';};
   $('#lightColor').oninput=e=>object.color.set(e.target.value);
   if($('#lightAngle'))$('#lightAngle').oninput=e=>{object.angle=THREE.MathUtils.degToRad(Number(e.target.value));$('#angleValue').textContent=e.target.value+'°';};
@@ -444,7 +503,143 @@ function renderPresets(){
 }
 dom.preset.open=true;renderPresets();
 function resourceFileName(url){try{return decodeURIComponent(url).split(/[\\/]/).pop().split(/[?#]/)[0].toLowerCase();}catch{return url.split(/[\\/]/).pop().split(/[?#]/)[0].toLowerCase();}}
-function createResourceManager(files){const manager=new THREE.LoadingManager(),resources=new Map();files.forEach(file=>resources.set(file.name.toLowerCase(),URL.createObjectURL(file)));manager.setURLModifier(url=>resources.get(resourceFileName(url))||url);return manager;}
+const textureFallbacks={
+  white:`data:image/svg+xml;charset=utf-8,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="2" height="2"><rect width="2" height="2" fill="#fff"/></svg>')}`,
+  normal:`data:image/svg+xml;charset=utf-8,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="2" height="2"><rect width="2" height="2" fill="#8080ff"/></svg>')}`,
+  black:`data:image/svg+xml;charset=utf-8,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="2" height="2"><rect width="2" height="2" fill="#000"/></svg>')}`
+};
+function textureFallback(url){const name=resourceFileName(url);if(/normal|bump/i.test(name))return textureFallbacks.normal;if(/metal|reflection/i.test(name))return textureFallbacks.black;return textureFallbacks.white;}
+function createResourceManager(files){
+  const manager=new THREE.LoadingManager(),resources=new Map();let started=false,resourceCount=0,resolveReady;
+  const ready=new Promise(resolve=>{resolveReady=resolve;});
+  files.forEach(file=>resources.set(resourceFileName(file.name),URL.createObjectURL(file)));
+  manager.onStart=()=>{started=true;};manager.onLoad=()=>resolveReady();manager.onError=()=>{resourceCount++;};
+  manager.setURLModifier(url=>{const key=resourceFileName(url);if(resources.has(key))return resources.get(key);if(/\.(?:png|jpe?g|webp|bmp|tga|dds)$/i.test(key))return textureFallback(key);return url;});
+  manager.waitForResources=async()=>{await new Promise(resolve=>setTimeout(resolve,0));if(started)await ready;return resourceCount;};
+  return manager;
+}
+function normalizeImportedMaterial(source,{isFbx=false}={}){
+  if(!source||!isFbx||source.isMeshStandardMaterial||source.isMeshPhysicalMaterial)return source;
+  const material=new THREE.MeshStandardMaterial({
+    name:source.name,color:source.color?.clone?.()||new THREE.Color('#cccccc'),
+    map:source.map||null,normalMap:source.normalMap||null,bumpMap:source.bumpMap||null,
+    aoMap:source.aoMap||null,emissive:new THREE.Color(0),emissiveMap:null,emissiveIntensity:0,
+    roughness:Number.isFinite(source.shininess)?THREE.MathUtils.clamp(1-source.shininess/100,.08,1):.78,
+    metalness:0,opacity:source.opacity??1,transparent:source.transparent===true,
+    side:source.side??THREE.FrontSide,vertexColors:source.vertexColors===true
+  });
+  material.normalScale.copy(source.normalScale||new THREE.Vector2(1,1));material.bumpScale=source.bumpScale??1;material.aoMapIntensity=source.aoMapIntensity??1;
+  [material.map,material.emissiveMap].filter(Boolean).forEach(texture=>{texture.colorSpace=THREE.SRGBColorSpace;texture.needsUpdate=true;});
+  [material.normalMap,material.bumpMap,material.aoMap].filter(Boolean).forEach(texture=>{texture.colorSpace=THREE.NoColorSpace;texture.needsUpdate=true;});
+  return material;
+}
+function stabilizeImportedMaterial(material){
+  if(!material)return material;
+  // Imported files occasionally carry an accidental alpha/transparent flag
+  // (often from an empty FBX opacity channel). Keep real cutout materials
+  // working, but never let a fully opaque material render as translucent.
+  const alphaMap=material.alphaMap;
+  const hasCutout=Boolean(alphaMap)&&material.alphaTest>0;
+  const opacity=Number(material.opacity);
+  if(!hasCutout&&(!Number.isFinite(opacity)||opacity>=.999)){
+    material.opacity=1;material.transparent=false;material.alphaTest=0;material.depthWrite=true;material.depthTest=true;
+  }
+  material.needsUpdate=true;
+  return material;
+}
+function ensureGeometryUV(geometry){
+  if(!geometry||geometry.getAttribute('uv')||!geometry.getAttribute('position'))return false;
+  geometry.computeBoundingBox();const box=geometry.boundingBox,size=box.getSize(new THREE.Vector3());
+  if(!size.length()||!Number.isFinite(size.length()))return false;
+  const position=geometry.getAttribute('position'),normal=geometry.getAttribute('normal'),uv=new Float32Array(position.count*2),point=new THREE.Vector3(),faceNormal=new THREE.Vector3();
+  for(let i=0;i<position.count;i++){
+    point.fromBufferAttribute(position,i);let axis='z';
+    if(normal){faceNormal.fromBufferAttribute(normal,i);const ax=Math.abs(faceNormal.x),ay=Math.abs(faceNormal.y),az=Math.abs(faceNormal.z);axis=ax>ay&&ax>az?'x':ay>az?'y':'z';}
+    if(axis==='x'){uv[i*2]=(point.z-box.min.z)/Math.max(size.z,.0001);uv[i*2+1]=(point.y-box.min.y)/Math.max(size.y,.0001);}
+    else if(axis==='y'){uv[i*2]=(point.x-box.min.x)/Math.max(size.x,.0001);uv[i*2+1]=(point.z-box.min.z)/Math.max(size.z,.0001);}
+    else {uv[i*2]=(point.x-box.min.x)/Math.max(size.x,.0001);uv[i*2+1]=(point.y-box.min.y)/Math.max(size.y,.0001);}
+  }
+  geometry.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));return true;
+}
+function repairImportedFaceNormals(geometry){
+  const position=geometry?.getAttribute('position'),normal=geometry?.getAttribute('normal');
+  if(!position||!normal||normal.count!==position.count||position.count<3)return false;
+  const index=geometry.index,triangleCount=Math.floor((index?.count||position.count)/3),sampleCount=Math.min(triangleCount,4096);
+  const a=new THREE.Vector3(),b=new THREE.Vector3(),c=new THREE.Vector3(),edge1=new THREE.Vector3(),edge2=new THREE.Vector3(),face=new THREE.Vector3(),vertexNormal=new THREE.Vector3();
+  let mismatch=0,valid=0;
+  for(let triangle=0;triangle<sampleCount;triangle++){
+    const base=triangle*3,ia=index?index.getX(base):base,ib=index?index.getX(base+1):base+1,ic=index?index.getX(base+2):base+2;
+    a.fromBufferAttribute(position,ia);b.fromBufferAttribute(position,ib);c.fromBufferAttribute(position,ic);
+    edge1.subVectors(b,a);edge2.subVectors(c,a);face.crossVectors(edge1,edge2);
+    if(face.lengthSq()<1e-12)continue;
+    vertexNormal.fromBufferAttribute(normal,ia);if(vertexNormal.lengthSq()<1e-12)continue;
+    valid++;if(face.dot(vertexNormal)<0)mismatch++;
+  }
+  if(valid&&mismatch/valid>.7){
+    const index=geometry.index;
+    if(index){
+      const values=index.array;
+      for(let offset=0;offset+2<values.length;offset+=3){const swap=values[offset+1];values[offset+1]=values[offset+2];values[offset+2]=swap;}
+      index.needsUpdate=true;
+    }else{
+      // A non-indexed FBX stores one complete vertex per triangle corner.
+      // Exchange every per-vertex attribute, not only the position; otherwise
+      // UVs, vertex colours or skin weights no longer match the surface.
+      const attributes=[...Object.values(geometry.attributes),...Object.values(geometry.morphAttributes).flat()].filter(attribute=>attribute?.array&&attribute.count===position.count);
+      for(const attribute of attributes){
+        const values=attribute.array,stride=attribute.itemSize;
+        for(let triangle=0;triangle+2<position.count;triangle+=3){
+          for(let component=0;component<stride;component++){const a=(triangle+1)*stride+component,b=(triangle+2)*stride+component,swap=values[a];values[a]=values[b];values[b]=swap;}
+        }
+        attribute.needsUpdate=true;
+      }
+    }
+    geometry.computeVertexNormals();return true;
+  }
+  return false;
+}
+function ensureImportedFbxSurface(mesh){
+  const geometry=mesh.geometry,position=geometry?.getAttribute('position');
+  if(!position?.count)return;
+  repairImportedFaceNormals(geometry);
+  geometry.computeVertexNormals();geometry.normalizeNormals();geometry.computeBoundingSphere();
+}
+function isOpenImportedSurface(geometry){
+  const position=geometry?.getAttribute('position');
+  if(!position?.count)return false;
+  const triangleCount=Math.floor((geometry.index?.count||position.count)/3);
+  // Avoid expensive edge analysis for unusually dense assets. Those remain
+  // conservative single-sided unless their source material says otherwise.
+  if(!triangleCount||triangleCount>150000)return false;
+  const index=geometry.index,point=new THREE.Vector3(),keys=new Array(position.count),edges=new Map();
+  for(let vertex=0;vertex<position.count;vertex++){point.fromBufferAttribute(position,vertex);keys[vertex]=`${Math.round(point.x*1e6)},${Math.round(point.y*1e6)},${Math.round(point.z*1e6)}`;}
+  const addEdge=(first,second)=>{const a=keys[first],b=keys[second],key=a<b?`${a}|${b}`:`${b}|${a}`;edges.set(key,(edges.get(key)||0)+1);};
+  for(let triangle=0;triangle<triangleCount;triangle++){
+    const offset=triangle*3,a=index?index.getX(offset):offset,b=index?index.getX(offset+1):offset+1,c=index?index.getX(offset+2):offset+2;
+    addEdge(a,b);addEdge(b,c);addEdge(c,a);
+  }
+  let boundaries=0;for(const count of edges.values()){if(count===1){boundaries++;if(boundaries>0)return true;}}
+  return false;
+}
+function configureImportedFbxMaterial(material,openSurface){
+  if(!material)return;
+  const hasCutout=Boolean(material.alphaMap)&&material.alphaTest>0;
+  if(!hasCutout){
+    material.transparent=false;material.opacity=1;material.alphaTest=0;material.depthWrite=true;material.depthTest=true;
+  }
+  // Open scans and exports have no back-facing shell, so front-face culling
+  // makes them appear see-through. Rendering both sides gives a solid view;
+  // closed FBX meshes retain their normal single-sided behaviour.
+  material.side=openSurface?THREE.DoubleSide:THREE.FrontSide;
+  material.premultipliedAlpha=false;material.needsUpdate=true;
+}
+function bakeImportedTransforms(object){
+  let animated=false;object.traverse(child=>{if(child.isSkinnedMesh||child.morphTargetInfluences)animated=true;});if(animated)return object;
+  object.updateMatrixWorld(true);const meshes=[];object.traverse(child=>{if(child.isMesh)meshes.push(child);});
+  const baked=new THREE.Group();baked.name=object.name||'Imported model';
+  meshes.forEach(mesh=>{const geometry=mesh.geometry?.clone?.();if(!geometry)return;geometry.applyMatrix4(mesh.matrixWorld);const clone=new THREE.Mesh(geometry,mesh.material);clone.name=mesh.name;baked.add(clone);});
+  return baked;
+}
 function surfaceOnlyObjSource(source){
   // OBJLoader stores faces and line primitives in the same parser object. If a
   // face-based OBJ ends with an `l` or `p` record, it can turn the entire object
@@ -473,24 +668,31 @@ function configureImportedObject(object,{isObj=false,isFbx=false}={}){
     // their authored normals because they may depend on skinning or maps.
     if(position&&(isObj||!normal||normal.count!==position.count))child.geometry.computeVertexNormals();
     if(isObj||isFbx){
-      const materials=Array.isArray(child.material)?child.material:[child.material];
+      const materials=(Array.isArray(child.material)?child.material:[child.material]).map(material=>normalizeImportedMaterial(material,{isFbx}));
+      child.material=Array.isArray(child.material)?materials:materials[0];
+      if(materials.some(material=>material?.map||material?.normalMap))ensureGeometryUV(child.geometry);
+      if(isFbx){
+        // Correct reverse-facing or unnormalized FBX surface data before
+        // assigning materials. This prevents the apparent see-through result.
+        ensureImportedFbxSurface(child);
+      }
+      const openSurface=isFbx&&isOpenImportedSurface(child.geometry);
       materials.filter(Boolean).forEach(material=>{
-        // Keep the exporter's face-culling choice. Forcing DoubleSide on a
-        // closed model draws inward-facing or overlapping shells as well,
-        // which reads as diagonal striping. A genuinely two-sided material
-        // remains two-sided because its original setting is preserved.
-        material.wireframe=false;material.flatShading=false;material.needsUpdate=true;
+        // Keep closed meshes single-sided, while open FBX surfaces use both
+        // sides so missing backfaces cannot be mistaken for transparency.
+        material.wireframe=false;material.flatShading=false;stabilizeImportedMaterial(material);if(isFbx)configureImportedFbxMaterial(material,openSurface);
       });
     }
   });
+  if(isFbx)object=bakeImportedTransforms(object);
   object.userData.topology=inspectMeshTopology(object);return object;
 }
 async function parseModel(file,resourceFiles=[]){
   const extension=file.name.split('.').pop().toLowerCase(),manager=createResourceManager(resourceFiles);
-  if(extension==='glb'){const buffer=await file.arrayBuffer();return await new Promise((resolve,reject)=>new GLTFLoader(manager).parse(buffer,'',gltf=>resolve(configureImportedObject(gltf.scene)),reject));}
-  if(extension==='gltf'){const source=await file.text();return await new Promise((resolve,reject)=>new GLTFLoader(manager).parse(source,'',gltf=>resolve(configureImportedObject(gltf.scene)),reject));}
-  if(extension==='obj'){const source=await file.text(),loader=new OBJLoader(manager),mtlFile=resourceFiles.find(item=>/\.mtl$/i.test(item.name)),surfaceSource=surfaceOnlyObjSource(source);if(mtlFile){const materials=new MTLLoader(manager).parse(await mtlFile.text(),'');materials.preload();loader.setMaterials(materials);}const object=attachObjTopology(configureImportedObject(loader.parse(surfaceSource.source),{isObj:true}),source);object.userData.ignoredObjPrimitiveCount=surfaceSource.ignoredPrimitiveCount;return object;}
-  if(extension==='fbx')return configureImportedObject(new FBXLoader(manager).parse(await file.arrayBuffer(),''),{isFbx:true});
+  if(extension==='glb'){const buffer=await file.arrayBuffer(),object=await new Promise((resolve,reject)=>new GLTFLoader(manager).parse(buffer,'',gltf=>resolve(gltf.scene),reject));await manager.waitForResources();return configureImportedObject(object);}
+  if(extension==='gltf'){const source=await file.text(),object=await new Promise((resolve,reject)=>new GLTFLoader(manager).parse(source,'',gltf=>resolve(gltf.scene),reject));await manager.waitForResources();return configureImportedObject(object);}
+  if(extension==='obj'){const source=await file.text(),loader=new OBJLoader(manager),mtlFile=resourceFiles.find(item=>/\.mtl$/i.test(item.name)),surfaceSource=surfaceOnlyObjSource(source);if(mtlFile){const materials=new MTLLoader(manager).parse(await mtlFile.text(),'');materials.preload();loader.setMaterials(materials);}const object=loader.parse(surfaceSource.source);await manager.waitForResources();const configured=attachObjTopology(configureImportedObject(object,{isObj:true}),source);configured.userData.ignoredObjPrimitiveCount=surfaceSource.ignoredPrimitiveCount;return configured;}
+  if(extension==='fbx'){const object=new FBXLoader(manager).parse(await file.arrayBuffer(),'');await manager.waitForResources();return configureImportedObject(object,{isFbx:true});}
   throw new Error('\u4e0d\u652f\u6301\u7684\u6a21\u578b\u683c\u5f0f');
 }
 async function saveFileToFolder(folder,file,name=file.name){const fileHandle=await folder.getFileHandle(name,{create:true}),writer=await fileHandle.createWritable();try{await writer.write(file);}finally{await writer.close();}}
@@ -513,7 +715,7 @@ async function applyTextureToCurrentModel(file){
   if(!state.currentModel)return toast('\u8bf7\u5148\u9009\u62e9\u6a21\u578b','\u8d34\u56fe\u4f1a\u5e94\u7528\u5230\u5f53\u524d\u6a21\u578b');
   const url=URL.createObjectURL(file),texture=await new Promise((resolve,reject)=>new THREE.TextureLoader().load(url,resolve,undefined,reject));texture.colorSpace=THREE.SRGBColorSpace;
   const applyMap=material=>{if(!material)return;material.map=texture;material.color?.set(0xffffff);material.needsUpdate=true;};
-  state.currentModel.traverse(child=>{if(!child.isMesh)return;const base=child.userData.baseMaterial;Array.isArray(base)?base.forEach(applyMap):applyMap(base);});
+  state.currentModel.traverse(child=>{if(!child.isMesh)return;ensureGeometryUV(child.geometry);const base=child.userData.baseMaterial;Array.isArray(base)?base.forEach(applyMap):applyMap(base);});
   state.displayMode='material';syncDisplayModeButtons();applyDisplayMode('material');URL.revokeObjectURL(url);renderCurrentModelPreview();renderAssets();
   toast('\u8d34\u56fe\u5df2\u5e94\u7528','\u5df2\u66f4\u65b0\u5f53\u524d\u6a21\u578b\u7684\u57fa\u7840\u989c\u8272\u8d34\u56fe');
 }
@@ -559,7 +761,7 @@ async function modelStorageFolder(asset){if(!(await ensureHistoryFolder()))throw
 async function createRenderOutput(asset){const folder=await modelStorageFolder(asset);const baseName=safeRenderName(asset.name)+'-'+safeRenderName(state.presetName)+'-'+safeRenderName(dom.ratio.value.replace(':','x'));let filename=baseName+'.webm',attempt=1;while(true){try{await folder.getFileHandle(filename);filename=baseName+'-'+String(++attempt).padStart(2,'0')+'.webm';}catch(error){if(error?.name==='NotFoundError')break;throw error;}}return{folder,name:filename.replace(/\.webm$/i,''),filename};}
 async function saveRenderedVideo(output,blob){const fileHandle=await output.folder.getFileHandle(output.filename,{create:true}),writer=await fileHandle.createWritable();try{await writer.write(blob);}finally{await writer.close();}const item=document.createElement('span');item.textContent='已保存：'+output.filename;dom.downloads.append(item);return output.filename;}
 async function videoEncodingConfig(width,height,fps){if(!globalThis.VideoEncoder||!globalThis.VideoFrame)throw new Error('当前浏览器不支持精确视频编码，请使用最新版 Chrome 或 Edge');for(const candidate of [{codec:'vp09.00.10.08',containerCodec:'V_VP9'},{codec:'vp8',containerCodec:'V_VP8'}]){const config={codec:candidate.codec,width,height,bitrate:12000000,framerate:fps,latencyMode:'quality'};if((await VideoEncoder.isConfigSupported(config)).supported)return{...config,containerCodec:candidate.containerCodec};}throw new Error('当前浏览器不支持 VP8/VP9 精确视频编码');}
-async function encodeRecordingFrames(task){const frameDuration=Math.round(1000000/task.fps),lastFrame=task.totalFrames;for(let frame=0;frame<=lastFrame;frame++){const progress=lastFrame===0?1:frame/lastFrame,animationSnapshot=task.animationSnapshot||(task.animationSnapshot=captureRecordingSnapshot());applyAnimationFrame(progress,animationSnapshot);task.renderFrame();const timestamp=Math.round(frame*1000000/task.fps),videoFrame=new VideoFrame(task.canvas,{timestamp,duration:frameDuration});task.encoder.encode(videoFrame,{keyFrame:frame%task.fps===0});videoFrame.close();if(task.encoder.encodeQueueSize>2)await task.encoder.flush();if(frame%2===1)await new Promise(resolve=>setTimeout(resolve,0));}}
+async function encodeRecordingFrames(task){const frameDuration=Math.round(1000000/task.fps),lastFrame=task.totalFrames;for(let frame=0;frame<=lastFrame;frame++){const progress=lastFrame===0?1:frame/lastFrame,animationProgress=task.previewSpeed===1?progress:(progress*task.previewSpeed)%1,animationSnapshot=task.animationSnapshot||(task.animationSnapshot=captureRecordingSnapshot());applyAnimationFrame(animationProgress,animationSnapshot);task.renderFrame();const timestamp=Math.round(frame*1000000/task.fps),videoFrame=new VideoFrame(task.canvas,{timestamp,duration:frameDuration});task.encoder.encode(videoFrame,{keyFrame:frame%task.fps===0});videoFrame.close();if(task.encoder.encodeQueueSize>2)await task.encoder.flush();if(frame%2===1)await new Promise(resolve=>setTimeout(resolve,0));}}
 function videoToolbarY(toolbarHeight,width,height,cropX,cropY,cropWidth,cropHeight){
   const box=modelBounds(),min=box.min,max=box.max,points=[];
   for(const x of [min.x,max.x])for(const y of [min.y,max.y])for(const z of [min.z,max.z])points.push(new THREE.Vector3(x,y,z));
@@ -574,7 +776,7 @@ function videoToolbarY(toolbarHeight,width,height,cropX,cropY,cropWidth,cropHeig
   const gap=landscape?Math.max(42,Math.round(height*.055)):Math.max(26,Math.round(height*.032)),safeBottom=Math.max(16,Math.round(Math.min(40,height*.045))),fallback=height-toolbarHeight-safeBottom;
   return Math.round(THREE.MathUtils.clamp(Number.isFinite(bottom)?bottom+gap:fallback,0,fallback));
 }
-async function recordAsset(asset,batch=false,snapshot=null){if(asset.id!==state.currentAssetId)loadAsset(asset);await new Promise(resolve=>setTimeout(resolve,160));const recordingSnapshot=snapshot||captureRecordingSnapshot(),[width,height]=ratioConfig(),viewport=dom.root.getBoundingClientRect(),frameRect=dom.frame.getBoundingClientRect(),fullWidth=dom.root.clientWidth,fullHeight=dom.root.clientHeight,cropX=Math.max(0,Math.min(fullWidth-1,frameRect.left-viewport.left)),cropY=Math.max(0,Math.min(fullHeight-1,frameRect.top-viewport.top)),cropWidth=Math.max(1,Math.min(fullWidth-cropX,frameRect.width)),cropHeight=Math.max(1,Math.min(fullHeight-cropY,frameRect.height)),duration=Number(dom.duration.value)*1000,captureCanvas=document.createElement('canvas'),captureContext=captureCanvas.getContext('2d',{alpha:false});captureCanvas.width=width;captureCanvas.height=height;const previousBackground=scene.background;scene.background=backdropTexture;const config=await videoEncodingConfig(width,height,state.fps),target=new ArrayBufferTarget(),muxer=new Muxer({target,video:{codec:config.containerCodec,width,height,frameRate:state.fps}}),encodingError={value:null},encoder=new VideoEncoder({output:(chunk,meta)=>muxer.addVideoChunk(chunk,meta),error:error=>{encodingError.value=error;}});encoder.configure(config);applyRecordingSnapshot(recordingSnapshot);applyRecordingCameraSnapshot(recordingSnapshot.camera);const visibility={helpers:lightHelpers.visible,grid:grid.visible,axes:worldAxes.visible,selection:selectionBox.visible,controls:controls.enabled,lightIntensities:state.lights.map(({light})=>light.intensity),lightVisibility:state.lights.map(({light})=>light.visible)};state.lights.forEach(({light})=>{if(light.userData.previewIntensity===undefined)light.userData.previewIntensity=light.intensity;light.intensity=light.userData.previewIntensity;light.visible=!state.unlit;});lightHelpers.visible=false;grid.visible=false;worldAxes.visible=false;selectionBox.visible=false;controls.enabled=false;renderCurrentModelPreview();const toolbarStatus={displayMode:state.displayMode,wireOverlay:state.wireOverlay,unlit:state.unlit,shadingMode:state.shadingMode},toolbarOverlay=await createVideoToolbarOverlay(width,toolbarStatus),toolbarX=Math.round((width-toolbarOverlay.width)/2),toolbarY=videoToolbarY(toolbarOverlay.height,width,height,cropX,cropY,cropWidth,cropHeight),renderFrame=()=>{renderer.render(scene,camera);const scaleX=renderer.domElement.width/fullWidth,scaleY=renderer.domElement.height/fullHeight;captureContext.drawImage(renderer.domElement,cropX*scaleX,cropY*scaleY,cropWidth*scaleX,cropHeight*scaleY,0,0,width,height);captureContext.drawImage(toolbarOverlay,toolbarX,toolbarY);};state.recording={canvas:captureCanvas,renderFrame,encoder,rotate:$('#rotationMode').value==='single',visibility,animationSnapshot:recordingSnapshot,rotationOffset:new THREE.Quaternion(),fps:state.fps,totalFrames:Math.max(1,Math.round(duration/1000*state.fps))};state.recordStage='recording';dom.workspace.classList.add('recording-active');dom.frame.classList.add('visible','recording');dom.record.classList.remove('framing');dom.record.classList.add('recording');dom.record.querySelector('b').textContent=batch?'正在渲染 '+asset.name:'正在渲染';dom.record.querySelector('small').textContent='正在逐帧编码，完成后保存完整时长视频';try{const task=state.recording;await encodeRecordingFrames(task);await encoder.flush();if(encodingError.value)throw encodingError.value;muxer.finalize();return new Blob([target.buffer],{type:'video/webm'});}finally{encoder.close();dom.workspace.classList.remove('recording-active');state.recording=null;modelRoot.position.copy(recordingSnapshot.transform.position);modelPivotGroup.quaternion.copy(recordingSnapshot.transform.quaternion);modelPivotGroup.scale.copy(recordingSnapshot.transform.scale);applyRecordingCameraSnapshot(recordingSnapshot.camera);updateModelBasis();state.lights.forEach(({light},index)=>{if(visibility.lightIntensities[index]!==undefined)light.intensity=visibility.lightIntensities[index];if(visibility.lightVisibility[index]!==undefined)light.visible=visibility.lightVisibility[index];});lightHelpers.visible=visibility.helpers;scene.background=previousBackground;state.transformDragging=false;grid.visible=visibility.grid;worldAxes.visible=visibility.axes;selectionBox.visible=visibility.selection;controls.enabled=true;updateContextHelpers();updateSelectionBox();refreshTransforms();renderSceneTree();renderInspector();}}
+async function recordAsset(asset,batch=false,snapshot=null){if(asset.id!==state.currentAssetId)loadAsset(asset);await new Promise(resolve=>setTimeout(resolve,160));const recordingSnapshot=snapshot||captureRecordingSnapshot(),[width,height]=ratioConfig(),viewport=dom.root.getBoundingClientRect(),frameRect=dom.frame.getBoundingClientRect(),fullWidth=dom.root.clientWidth,fullHeight=dom.root.clientHeight,cropX=Math.max(0,Math.min(fullWidth-1,frameRect.left-viewport.left)),cropY=Math.max(0,Math.min(fullHeight-1,frameRect.top-viewport.top)),cropWidth=Math.max(1,Math.min(fullWidth-cropX,frameRect.width)),cropHeight=Math.max(1,Math.min(fullHeight-cropY,frameRect.height)),duration=Number(dom.duration.value)*1000,captureCanvas=document.createElement('canvas'),captureContext=captureCanvas.getContext('2d',{alpha:false});captureCanvas.width=width;captureCanvas.height=height;const previousBackground=scene.background;scene.background=backdropTexture;const config=await videoEncodingConfig(width,height,state.fps),target=new ArrayBufferTarget(),muxer=new Muxer({target,video:{codec:config.containerCodec,width,height,frameRate:state.fps}}),encodingError={value:null},encoder=new VideoEncoder({output:(chunk,meta)=>muxer.addVideoChunk(chunk,meta),error:error=>{encodingError.value=error;}});encoder.configure(config);applyRecordingSnapshot(recordingSnapshot);applyRecordingCameraSnapshot(recordingSnapshot.camera);const visibility={helpers:lightHelpers.visible,grid:grid.visible,axes:worldAxes.visible,selection:selectionBox.visible,controls:controls.enabled,lightIntensities:state.lights.map(({light})=>light.intensity),lightVisibility:state.lights.map(({light})=>light.visible)};state.lights.forEach(({light})=>{if(light.userData.previewIntensity===undefined)light.userData.previewIntensity=light.intensity;light.intensity=light.userData.previewIntensity;light.visible=!state.unlit;});lightHelpers.visible=false;grid.visible=false;worldAxes.visible=false;selectionBox.visible=false;controls.enabled=false;renderCurrentModelPreview();const toolbarStatus={displayMode:state.displayMode,wireOverlay:state.wireOverlay,unlit:state.unlit,shadingMode:state.shadingMode},toolbarOverlay=await createVideoToolbarOverlay(width,toolbarStatus),toolbarX=Math.round((width-toolbarOverlay.width)/2),toolbarY=videoToolbarY(toolbarOverlay.height,width,height,cropX,cropY,cropWidth,cropHeight),renderFrame=()=>{renderer.render(scene,camera);const scaleX=renderer.domElement.width/fullWidth,scaleY=renderer.domElement.height/fullHeight;captureContext.drawImage(renderer.domElement,cropX*scaleX,cropY*scaleY,cropWidth*scaleX,cropHeight*scaleY,0,0,width,height);captureContext.drawImage(toolbarOverlay,toolbarX,toolbarY);};state.recording={canvas:captureCanvas,renderFrame,encoder,rotate:$('#rotationMode').value==='single',visibility,animationSnapshot:recordingSnapshot,rotationOffset:new THREE.Quaternion(),fps:state.fps,previewSpeed:state.previewSpeed,totalFrames:Math.max(1,Math.round(duration/1000*state.fps))};state.recordStage='recording';dom.workspace.classList.add('recording-active');dom.frame.classList.add('visible','recording');dom.record.classList.remove('framing');dom.record.classList.add('recording');dom.record.querySelector('b').textContent=batch?'正在渲染 '+asset.name:'正在渲染';dom.record.querySelector('small').textContent='正在逐帧编码，完成后保存完整时长视频';try{const task=state.recording;await encodeRecordingFrames(task);await encoder.flush();if(encodingError.value)throw encodingError.value;muxer.finalize();return new Blob([target.buffer],{type:'video/webm'});}finally{encoder.close();dom.workspace.classList.remove('recording-active');state.recording=null;modelRoot.position.copy(recordingSnapshot.transform.position);modelPivotGroup.quaternion.copy(recordingSnapshot.transform.quaternion);modelPivotGroup.scale.copy(recordingSnapshot.transform.scale);applyRecordingCameraSnapshot(recordingSnapshot.camera);updateModelBasis();state.lights.forEach(({light},index)=>{if(visibility.lightIntensities[index]!==undefined)light.intensity=visibility.lightIntensities[index];if(visibility.lightVisibility[index]!==undefined)light.visible=visibility.lightVisibility[index];});lightHelpers.visible=visibility.helpers;scene.background=previousBackground;state.transformDragging=false;grid.visible=visibility.grid;worldAxes.visible=visibility.axes;selectionBox.visible=visibility.selection;controls.enabled=true;updateContextHelpers();updateSelectionBox();refreshTransforms();renderSceneTree();renderInspector();}}
 async function startSingleRecording(){if(state.recording||state.batchRunning)return;if(state.recordStage==='idle'){enterFraming();return;}if(!(await ensureHistoryFolder()))return;const asset=state.assets.find(item=>item.id===state.currentAssetId);if(!asset)return toast('请先选择模型','从右侧资产列表选择一个模型');try{const output=await createRenderOutput(asset);toast('已创建保存文件夹',output.name);const blob=await recordAsset(asset);const filename=await saveRenderedVideo(output,blob);toast('录制完成','视频已保存到 '+filename);}catch(error){console.error(error);toast('录制失败',error.message||'请检查本地文件夹权限后重试');}finally{exitFraming();}}
 function toast(title,message=''){dom.toast.innerHTML=`<strong>✓　${title}</strong><small>${message}</small>`;dom.toast.classList.add('show');clearTimeout(toast.timer);toast.timer=setTimeout(()=>dom.toast.classList.remove('show'),3200);}
 async function startBatch(){if(state.batchRunning||state.recording)return;if(!(await ensureHistoryFolder()))return;const assets=state.assets.filter(a=>a.selected&&a.object);if(!assets.length)return toast('没有批量任务','请先勾选至少一个模型');state.batchRunning=true;dom.downloads.innerHTML='';dom.queueDone.textContent='0';dom.queueProgress.style.width='0';dom.queueStatus.textContent='渲染中';for(let index=0;index<assets.length;index++){dom.queueEta.textContent='正在处理 '+assets[index].name;try{const output=await createRenderOutput(assets[index]);const blob=await recordAsset(assets[index],true);await saveRenderedVideo(output,blob);}catch(error){console.error(error);toast('保存失败',assets[index].name+'：'+error.message);}dom.queueDone.textContent=String(index+1);dom.queueProgress.style.width=(index+1)/assets.length*100+'%';}state.batchRunning=false;dom.queueStatus.textContent='全部完成';dom.queueEta.textContent='视频已保存到模型文件夹';exitFraming();toast('批量渲染完成','已保存 '+assets.length+' 个视频');}
@@ -621,7 +823,7 @@ function setupViewportPan(){
   renderer.domElement.addEventListener('contextmenu',event=>event.preventDefault());
 }setupViewportPan();function resize(){const{clientWidth:width,clientHeight:height}=dom.root;if(!width||!height)return;renderer.setSize(width,height,false);camera.aspect=width/height;applyCameraViewOffset();}
 new ResizeObserver(resize).observe(dom.root);
-function animate(time){requestAnimationFrame(animate);const task=state.recording;if(!task){controls.update();state.frames++;if(time-state.fpsTime>700){const fps=$('#fpsText');if(fps)fps.textContent=`${Math.round(state.frames*1000/(time-state.fpsTime))} FPS`;state.frames=0;state.fpsTime=time;}if(state.frames%3===0&&state.previewEnabled)state.lights.forEach(({helper})=>helper?.update?.());updateViewGizmo();}if(state.previewPlaying&&!task){const duration=Number(dom.duration.value)*1000;state.previewProgress=(state.previewProgress+Math.max(0,time-state.previewLastTime)/duration)%1;state.previewLastTime=time;applyAnimationFrame(state.previewProgress,previewTransform());updateTimelineUI();}else{state.previewLastTime=time;}if(!task)renderer.render(scene,camera);}
+function animate(time){requestAnimationFrame(animate);const task=state.recording;if(!task){controls.update();state.frames++;if(time-state.fpsTime>700){const fps=$('#fpsText');if(fps)fps.textContent=`${Math.round(state.frames*1000/(time-state.fpsTime))} FPS`;state.frames=0;state.fpsTime=time;}if(state.frames%3===0&&state.previewEnabled)state.lights.forEach(({helper})=>helper?.update?.());updateViewGizmo();}if(state.previewPlaying&&!task){const duration=Number(dom.duration.value)*1000;state.previewProgress=(state.previewProgress+Math.max(0,time-state.previewLastTime)/duration*state.previewSpeed)%1;state.previewLastTime=time;applyAnimationFrame(state.previewProgress,previewTransform());updateTimelineUI();}else{state.previewLastTime=time;}if(!task)renderer.render(scene,camera);}
 requestAnimationFrame(animate);
 
 $('#sceneSearch').addEventListener('input',renderSceneTree);
@@ -644,7 +846,7 @@ function applyAnimationFrame(progress,snapshot){const mode=dom.rotation.value,ba
 function setPreviewFrame(frame){const total=timelineFrameCount();state.previewProgress=THREE.MathUtils.clamp(frame/total,0,1);applyAnimationFrame(state.previewProgress,previewTransform());updateTimelineUI();}
 function togglePreviewPlayback(){if(!state.currentModel)return;if(!state.previewPlaying)previewTransform();state.previewPlaying=!state.previewPlaying;state.previewLastTime=performance.now();updateTimelineUI();}
 dom.rotation?.addEventListener('change',()=>{state.previewPlaying=false;restorePreviewTransform();state.previewProgress=0;state.previewStartTransform=null;state.previewStartCamera=null;updateTimelineUI();});
-dom.timelinePlay.onclick=togglePreviewPlayback;dom.timelinePrev.onclick=()=>{state.previewPlaying=false;setPreviewFrame(Math.round(state.previewProgress*timelineFrameCount())-1);};dom.timelineNext.onclick=()=>{state.previewPlaying=false;setPreviewFrame(Math.round(state.previewProgress*timelineFrameCount())+1);};dom.timelineProgress.addEventListener('input',event=>setPreviewFrame(Number(event.target.value)/1000*timelineFrameCount()));dom.currentFrameInput?.addEventListener('change',event=>{state.previewPlaying=false;const value=Number(event.target.value);setPreviewFrame(Number.isFinite(value)?Math.round(value):0);});dom.currentFrameInput?.addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();event.target.blur();}});
+dom.timelinePlay.onclick=togglePreviewPlayback;dom.timelinePrev.onclick=()=>{state.previewPlaying=false;setPreviewFrame(Math.round(state.previewProgress*timelineFrameCount())-1);};dom.timelineNext.onclick=()=>{state.previewPlaying=false;setPreviewFrame(Math.round(state.previewProgress*timelineFrameCount())+1);};dom.timelineProgress.addEventListener('input',event=>setPreviewFrame(Number(event.target.value)/1000*timelineFrameCount()));dom.currentFrameInput?.addEventListener('change',event=>{state.previewPlaying=false;const value=Number(event.target.value);setPreviewFrame(Number.isFinite(value)?Math.round(value):0);});dom.currentFrameInput?.addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();event.target.blur();}});dom.previewSpeed?.addEventListener('change',event=>{const value=Number(event.target.value);state.previewSpeed=THREE.MathUtils.clamp(Number.isFinite(value)?value:1,.5,3);});
 $('#resetCamera').onclick=resetModelView;$('#toggleGrid').onclick=()=>{const visible=!grid.visible;grid.visible=visible;worldAxes.visible=visible;$('#toggleGrid').classList.toggle('active',visible);};
 const setPanelCollapsed=(panel,collapsed)=>{dom.workspace.classList.toggle(panel+'-collapsed',collapsed);if(panel==='bottom'){const button=$('#toggleBottom');if(!button)return;button.setAttribute('aria-expanded',String(!collapsed));button.textContent=collapsed?'⌃':'⌄';button.title=collapsed?'展开帧数条与录制控件':'隐藏帧数条与录制控件';}};
 $('#toggleLeft').onclick=()=>setPanelCollapsed('left',!dom.workspace.classList.contains('left-collapsed'));$('#expandLeft').onclick=()=>setPanelCollapsed('left',false);$('#toggleRight').onclick=()=>setPanelCollapsed('right',!dom.workspace.classList.contains('right-collapsed'));$('#expandRight').onclick=()=>setPanelCollapsed('right',false);$('#toggleBottom').onclick=()=>setPanelCollapsed('bottom',!dom.workspace.classList.contains('bottom-collapsed'));
