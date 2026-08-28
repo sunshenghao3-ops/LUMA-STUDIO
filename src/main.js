@@ -114,10 +114,13 @@ const grid = new THREE.GridHelper(80, 80, '#414652', '#292d36');
 grid.material.transparent = true; grid.material.opacity = .18; grid.position.y = .002; grid.visible = false; scene.add(grid);
 const hemisphere = new THREE.HemisphereLight('#8da0c9', '#17120e', .45); scene.add(hemisphere);
 const clayStudioLights=new THREE.Group();
-const clayStudioSky=new THREE.HemisphereLight('#dfe5ee','#353941',.58);
-const clayStudioKey=new THREE.DirectionalLight('#fff8ed',2.2);clayStudioKey.position.set(4.5,6,5);clayStudioKey.target.position.set(0,1,0);
-const clayStudioFill=new THREE.DirectionalLight('#c5d4ee',.16);clayStudioFill.position.set(-4,3,4);clayStudioFill.target.position.set(0,1,0);
-const clayStudioRim=new THREE.DirectionalLight('#e9eef8',.95);clayStudioRim.position.set(-3.5,4,-5);clayStudioRim.target.position.set(0,1,0);
+// A dedicated, lower-contrast setup keeps the white-model view readable.
+// It is intentionally separate from the scene lights so user presets remain
+// untouched when switching between display modes.
+const clayStudioSky=new THREE.HemisphereLight('#e7ebf0','#242a33',.48);
+const clayStudioKey=new THREE.DirectionalLight('#fff8ed',1.22);clayStudioKey.position.set(4.5,6,5);clayStudioKey.target.position.set(0,1,0);
+const clayStudioFill=new THREE.DirectionalLight('#b9c8df',.22);clayStudioFill.position.set(-4,3,4);clayStudioFill.target.position.set(0,1,0);
+const clayStudioRim=new THREE.DirectionalLight('#e9eef8',.68);clayStudioRim.position.set(-3.5,4,-5);clayStudioRim.target.position.set(0,1,0);
 clayStudioLights.add(clayStudioSky,clayStudioKey,clayStudioKey.target,clayStudioFill,clayStudioFill.target,clayStudioRim,clayStudioRim.target);clayStudioLights.visible=false;scene.add(clayStudioLights);
 
 function groundAxis(length, width, color, rotationY=0) {
@@ -269,14 +272,14 @@ function rebuildWireframe(){
 }
 function removeClayEdges(object){object?.traverse(child=>{const edges=child.userData.clayEdges;if(!edges)return;child.remove(edges);edges.geometry.dispose();edges.material.dispose();delete child.userData.clayEdges;});}
 function addClayEdges(object){object?.traverse(child=>{if(!child.isMesh||child.userData.clayEdges)return;const geometry=new THREE.EdgesGeometry(child.geometry,28);if(!geometry.getAttribute('position')?.count){geometry.dispose();return;}const edges=new THREE.LineSegments(geometry,new THREE.LineBasicMaterial({color:'#4f555c',transparent:true,opacity:.24,depthTest:true,depthWrite:false}));edges.name='ClayEdges';edges.renderOrder=3;edges.scale.setScalar(1.0008);child.add(edges);child.userData.clayEdges=edges;});}
-function createClayMaterial(sourceMaterial){const material=new THREE.MeshStandardMaterial({color:'#aeb4ba',roughness:.86,metalness:0,envMapIntensity:0});if(sourceMaterial){material.normalMap=sourceMaterial.normalMap||null;material.normalScale=sourceMaterial.normalScale?.clone?.().multiplyScalar(1.6)||new THREE.Vector2(1.6,1.6);material.aoMap=sourceMaterial.aoMap||null;material.aoMapIntensity=sourceMaterial.aoMapIntensity??1;material.bumpMap=sourceMaterial.bumpMap||null;material.bumpScale=sourceMaterial.bumpScale??1;material.displacementMap=sourceMaterial.displacementMap||null;material.displacementScale=sourceMaterial.displacementScale??0;material.displacementBias=sourceMaterial.displacementBias??0;material.alphaMap=sourceMaterial.alphaMap||null;material.transparent=sourceMaterial.transparent===true;material.opacity=sourceMaterial.opacity??1;material.side=sourceMaterial.side??THREE.FrontSide;}return material;}
+function createClayMaterial(sourceMaterial){const material=new THREE.MeshStandardMaterial({color:'#c2c8d0',roughness:.96,metalness:0,envMapIntensity:0});if(sourceMaterial){material.normalMap=sourceMaterial.normalMap||null;material.normalScale=sourceMaterial.normalScale?.clone?.()||new THREE.Vector2(1,1);material.aoMap=sourceMaterial.aoMap||null;material.aoMapIntensity=sourceMaterial.aoMapIntensity??1;material.bumpMap=sourceMaterial.bumpMap||null;material.bumpScale=sourceMaterial.bumpScale??1;material.displacementMap=sourceMaterial.displacementMap||null;material.displacementScale=sourceMaterial.displacementScale??0;material.displacementBias=sourceMaterial.displacementBias??0;material.alphaMap=sourceMaterial.alphaMap||null;material.transparent=sourceMaterial.transparent===true;material.opacity=sourceMaterial.opacity??1;material.side=sourceMaterial.side??THREE.FrontSide;}return material;}
 function clayMaterials(baseMaterial){return Array.isArray(baseMaterial)?baseMaterial.map(createClayMaterial):createClayMaterial(baseMaterial);}
 function setClayStudioLighting(enabled){clayStudioLights.visible=enabled;foundationLight.visible=!enabled;foundationKeyLight.visible=!enabled;foundationRimLight.visible=!enabled;hemisphere.visible=!enabled;state.lights.forEach(({light})=>{if(enabled){light.userData.clayVisible=light.visible;light.visible=false;}else if(light.userData.clayVisible!==undefined){light.visible=light.userData.clayVisible;delete light.userData.clayVisible;}});}
 function normalMaterials(baseMaterial){const create=source=>{const material=new THREE.MeshNormalMaterial({flatShading:false,side:source?.side??THREE.FrontSide});material.normalMap=source?.normalMap||null;material.normalMapType=source?.normalMapType??THREE.TangentSpaceNormalMap;material.normalScale.copy(source?.normalScale||new THREE.Vector2(1,1));return material;};return Array.isArray(baseMaterial)?baseMaterial.map(create):create(baseMaterial);}
 function applyDisplayMode(mode) {
   if(mode==='wire-toggle'){const topology=currentTopology();if(!state.wireOverlay&&(topology?.triangleCount||0)>200000){toast('线框未显示',`模型包含 ${(topology.triangleCount||0).toLocaleString()} 个三角面，超过 200,000 面上限`);return;}state.wireOverlay=!state.wireOverlay;syncDisplayModeButtons();rebuildWireframe();return;}
   state.displayMode=mode;syncDisplayModeButtons();if(!state.currentModel)return;const whiteMode=mode==='white',normalMode=mode==='normal',cartoonMode=mode==='cartoon',sketchMode=mode==='sketch',hologramMode=mode==='hologram';
-  scene.environmentIntensity=state.unlit?.05:(whiteMode||normalMode||sketchMode?0:.7);renderer.toneMappingExposure=state.unlit?1:(whiteMode||normalMode||sketchMode?1:1.1);state.currentModel.traverse(child=>{if(!child.isMesh)return;const base=child.userData.baseMaterial;let next=mode==='material'?(Array.isArray(base)?base.map(material=>material.clone()):base.clone()):whiteMode?clayMaterials(base):normalMode?normalMaterials(base):sketchMode?clayMaterials(base):Array.isArray(base)?base.map(material=>material.clone()):base.clone();const materials=Array.isArray(next)?next:[next];if(cartoonMode)materials.forEach(mat=>{mat.color.set('#7d89ff');mat.roughness=.9;mat.metalness=0;});if(sketchMode)materials.forEach(mat=>{mat.color.set('#bcc0c5');mat.roughness=1;mat.metalness=0;});if(hologramMode)materials.forEach(mat=>{mat.color.set('#54e7e0');mat.emissive?.set('#155b75');mat.emissiveIntensity=.65;mat.transparent=true;mat.opacity=.82;});materials.forEach(mat=>{mat.flatShading=state.shadingMode==='flat';mat.needsUpdate=true;});child.material=next;});setClayStudioLighting(false);if(state.unlit)setUnlit(true);rebuildWireframe();
+  scene.environmentIntensity=state.unlit?.05:(whiteMode||normalMode||sketchMode?0:.7);renderer.toneMappingExposure=state.unlit?1:((whiteMode||normalMode||sketchMode)?.92:1.1);state.currentModel.traverse(child=>{if(!child.isMesh)return;const base=child.userData.baseMaterial;let next=mode==='material'?(Array.isArray(base)?base.map(material=>material.clone()):base.clone()):whiteMode?clayMaterials(base):normalMode?normalMaterials(base):sketchMode?clayMaterials(base):Array.isArray(base)?base.map(material=>material.clone()):base.clone();const materials=Array.isArray(next)?next:[next];if(cartoonMode)materials.forEach(mat=>{mat.color.set('#7d89ff');mat.roughness=.9;mat.metalness=0;});if(sketchMode)materials.forEach(mat=>{mat.color.set('#bcc0c5');mat.roughness=1;mat.metalness=0;});if(hologramMode)materials.forEach(mat=>{mat.color.set('#54e7e0');mat.emissive?.set('#155b75');mat.emissiveIntensity=.65;mat.transparent=true;mat.opacity=.82;});materials.forEach(mat=>{mat.flatShading=state.shadingMode==='flat';mat.needsUpdate=true;});child.material=next;});setClayStudioLighting(whiteMode||sketchMode);if(state.unlit)setUnlit(true);rebuildWireframe();
 }
 function applyShadingMode(mode){state.shadingMode=mode;state.currentModel?.traverse(child=>{if(!child.isMesh)return;const materials=Array.isArray(child.material)?child.material:[child.material];materials.forEach(mat=>{mat.flatShading=mode==='flat';mat.needsUpdate=true;});});syncDisplayModeButtons();}
 function setUnlit(enabled){state.unlit=enabled;state.lights.forEach(({light})=>{light.visible=!enabled;});scene.environmentIntensity=enabled?.7:(state.displayMode==='white'||state.displayMode==='normal'?0:.7);syncDisplayModeButtons();}
@@ -441,10 +444,11 @@ function configureImportedObject(object,{isObj=false,isFbx=false}={}){
     if(isObj||isFbx){
       const materials=Array.isArray(child.material)?child.material:[child.material];
       materials.filter(Boolean).forEach(material=>{
-        // Imported assets are commonly double-sided (especially scanned or
-        // thin shells). Preserve all other material properties while making
-        // both faces renderable in the viewport.
-        material.side=THREE.DoubleSide;material.flatShading=false;material.needsUpdate=true;
+        // Keep the exporter's face-culling choice. Forcing DoubleSide on a
+        // closed model draws inward-facing or overlapping shells as well,
+        // which reads as diagonal striping. A genuinely two-sided material
+        // remains two-sided because its original setting is preserved.
+        material.wireframe=false;material.flatShading=false;material.needsUpdate=true;
       });
     }
   });
