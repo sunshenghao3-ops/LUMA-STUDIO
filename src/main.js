@@ -318,46 +318,51 @@ function buildSmoothShadingNormals(geometry){
   // Some importers split every triangle corner so that UV seams and per-face
   // normals can be stored independently. `flatShading=false` alone cannot
   // smooth those meshes because their duplicate vertices never share a normal.
-  // Group only matching positions, then write the averaged normal back to the
-  // existing vertices. This deliberately leaves indices, UVs, skin weights,
-  // vertex colours and material groups untouched.
+  // Group matching positions, but only average faces within the same smooth
+  // cluster. Blindly averaging every face at a position rounds hard edges on
+  // boxes and mechanical assets (and can create the dark curved bands seen on
+  // the default speaker). Indices, UVs, skin weights, colours and groups stay
+  // untouched; only the normal attribute is replaced.
   geometry.computeBoundingBox();
   const bounds=geometry.boundingBox,size=bounds.getSize(new THREE.Vector3());
-  const positionTolerance=Math.max(size.length()*1e-7,1e-7);
-  const positionScale=1/positionTolerance,vertexGroups=new Uint32Array(position.count),groups=new Map(),normalSums=[];
+  const positionTolerance=Math.max(size.length()*1e-8,1e-8),creaseCos=Math.cos(THREE.MathUtils.degToRad(55));
+  const positionScale=1/positionTolerance,vertexGroups=new Uint32Array(position.count),groups=new Map(),groupFaces=[];
   let groupCount=0;
   for(let vertex=0;vertex<position.count;vertex++){
     const key=`${Math.round(position.getX(vertex)*positionScale)},${Math.round(position.getY(vertex)*positionScale)},${Math.round(position.getZ(vertex)*positionScale)}`;
     let group=groups.get(key);
-    if(group===undefined){group=groupCount++;groups.set(key,group);normalSums.push(0,0,0);}
+    if(group===undefined){group=groupCount++;groups.set(key,group);groupFaces.push([]);}
     vertexGroups[vertex]=group;
   }
 
-  const addFaceNormal=(vertex,normalX,normalY,normalZ)=>{
-    const offset=vertexGroups[vertex]*3;
-    normalSums[offset]+=normalX;normalSums[offset+1]+=normalY;normalSums[offset+2]+=normalZ;
-  };
+  const faceX=new Float32Array(triangleCount),faceY=new Float32Array(triangleCount),faceZ=new Float32Array(triangleCount),faceWeight=new Float32Array(triangleCount);
   for(let triangle=0;triangle<triangleCount;triangle++){
     const offset=triangle*3,a=index?index.getX(offset):offset,b=index?index.getX(offset+1):offset+1,c=index?index.getX(offset+2):offset+2;
     const abX=position.getX(b)-position.getX(a),abY=position.getY(b)-position.getY(a),abZ=position.getZ(b)-position.getZ(a);
     const acX=position.getX(c)-position.getX(a),acY=position.getY(c)-position.getY(a),acZ=position.getZ(c)-position.getZ(a);
-    const normalX=abY*acZ-abZ*acY,normalY=abZ*acX-abX*acZ,normalZ=abX*acY-abY*acX;
-    if(normalX*normalX+normalY*normalY+normalZ*normalZ<1e-20)continue;
-    addFaceNormal(a,normalX,normalY,normalZ);addFaceNormal(b,normalX,normalY,normalZ);addFaceNormal(c,normalX,normalY,normalZ);
+    const normalX=abY*acZ-abZ*acY,normalY=abZ*acX-abX*acZ,normalZ=abX*acY-abY*acX,length=Math.hypot(normalX,normalY,normalZ);
+    if(length<1e-10)continue;
+    faceX[triangle]=normalX/length;faceY[triangle]=normalY/length;faceZ[triangle]=normalZ/length;faceWeight[triangle]=length;
+    const groupA=vertexGroups[a],groupB=vertexGroups[b],groupC=vertexGroups[c];
+    groupFaces[groupA].push(triangle);if(groupB!==groupA)groupFaces[groupB].push(triangle);if(groupC!==groupA&&groupC!==groupB)groupFaces[groupC].push(triangle);
   }
 
-  const previousNormal=geometry.getAttribute('normal'),smoothNormals=new Float32Array(position.count*3);
+  const previousNormal=geometry.getAttribute('normal'),sourceNormals=previousNormal?.array?.slice?.(),smoothNormals=new Float32Array(position.count*3);
   for(let vertex=0;vertex<position.count;vertex++){
-    const groupOffset=vertexGroups[vertex]*3,normalX=normalSums[groupOffset],normalY=normalSums[groupOffset+1],normalZ=normalSums[groupOffset+2],length=Math.hypot(normalX,normalY,normalZ),normalOffset=vertex*3;
+    const normalOffset=vertex*3,faces=groupFaces[vertexGroups[vertex]];
+    let referenceX=sourceNormals?sourceNormals[normalOffset]:0,referenceY=sourceNormals?sourceNormals[normalOffset+1]:0,referenceZ=sourceNormals?sourceNormals[normalOffset+2]:0,referenceLength=Math.hypot(referenceX,referenceY,referenceZ);
+    if(referenceLength<1e-10){const face=faces[0];referenceX=faceX[face]||0;referenceY=faceY[face]||1;referenceZ=faceZ[face]||0;referenceLength=1;}
+    referenceX/=referenceLength;referenceY/=referenceLength;referenceZ/=referenceLength;
+    let normalX=0,normalY=0,normalZ=0;
+    for(const face of faces){const dot=referenceX*faceX[face]+referenceY*faceY[face]+referenceZ*faceZ[face];if(dot<creaseCos)continue;const weight=faceWeight[face];normalX+=faceX[face]*weight;normalY+=faceY[face]*weight;normalZ+=faceZ[face]*weight;}
+    const length=Math.hypot(normalX,normalY,normalZ);
     if(length>1e-10){smoothNormals[normalOffset]=normalX/length;smoothNormals[normalOffset+1]=normalY/length;smoothNormals[normalOffset+2]=normalZ/length;continue;}
     // Coincident, opposing surfaces can cancel each other out. Keep their
     // authored normal rather than introducing a black or invalid surface.
-    smoothNormals[normalOffset]=previousNormal?previousNormal.getX(vertex):0;
-    smoothNormals[normalOffset+1]=previousNormal?previousNormal.getY(vertex):1;
-    smoothNormals[normalOffset+2]=previousNormal?previousNormal.getZ(vertex):0;
+    smoothNormals[normalOffset]=referenceX;smoothNormals[normalOffset+1]=referenceY;smoothNormals[normalOffset+2]=referenceZ;
   }
   geometry.setAttribute('normal',new THREE.Float32BufferAttribute(smoothNormals,3));
-  geometry.userData.smoothShadingNormals={position,version:position.version};
+  geometry.userData.smoothShadingNormals={position,version:position.version,sourceNormals};
   return true;
 }
 function applyDisplayMode(mode) {
