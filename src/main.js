@@ -46,7 +46,12 @@ foundationKeyLight.position.set(4,6,5);
 foundationKeyLight.target.position.set(0,1,0);
 foundationKeyLight.userData.foundation=true;
 foundationKeyLight.castShadow=true;
-foundationKeyLight.shadow.mapSize.set(1024,1024);
+// Dense imported sculpts can self-shadow at nearly the same depth as their
+// own surface.  A normal offset prevents the diagonal "shadow acne" bands
+// without changing the authored model or its materials.
+foundationKeyLight.shadow.mapSize.set(2048,2048);
+foundationKeyLight.shadow.bias=-0.0001;
+foundationKeyLight.shadow.normalBias=.025;
 scene.add(foundationKeyLight,foundationKeyLight.target);
 const foundationRimLight=new THREE.DirectionalLight('#93a9ff',0.42);
 foundationRimLight.userData.previewOnly=true;
@@ -195,7 +200,7 @@ function loadAsset(asset) {
   detachTransforms();modelRoot.visible=true;modelPivotGroup.clear();const object=prepareAssetInstance(asset),normalized=renderableBounds(object).bounds;
   modelRoot.position.set(0,-normalized.min.y,0); modelRoot.rotation.set(0,0,0); modelRoot.scale.set(1,1,1); modelPivotGroup.rotation.set(0,0,0); modelPivotGroup.scale.set(1,1,1); modelPivotGroup.add(object);
   restoreAssetTransform(asset);
-  state.currentModel=object;state.currentAssetId=asset.id;state.selectedObject=null;applyDisplayMode(state.displayMode);detachTransforms();updateContextHelpers();renderAssets();renderSceneTree();renderInspector();if(!restoreAssetCameraState(asset))resetCameraView();updateSelectionBox();requestAnimationFrame(()=>{asset.preview=renderer.domElement.toDataURL('image/png');renderAssets();renderCurrentModelPreview();});
+  state.currentModel=object;state.currentAssetId=asset.id;state.selectedObject=null;applyDisplayMode(state.displayMode);setPreviewQuality(state.previewEnabled);detachTransforms();updateContextHelpers();renderAssets();renderSceneTree();renderInspector();if(!restoreAssetCameraState(asset))resetCameraView();updateSelectionBox();requestAnimationFrame(()=>{renderer.shadowMap.needsUpdate=true;asset.preview=renderer.domElement.toDataURL('image/png');renderAssets();renderCurrentModelPreview();});
 }
 function renderCurrentModelPreview(){
   if(!dom.modelPreview||!state.currentModel)return '';
@@ -276,13 +281,33 @@ function createClayMaterial(sourceMaterial){const material=new THREE.MeshStandar
 function clayMaterials(baseMaterial){return Array.isArray(baseMaterial)?baseMaterial.map(createClayMaterial):createClayMaterial(baseMaterial);}
 function setClayStudioLighting(enabled){clayStudioLights.visible=enabled;foundationLight.visible=!enabled;foundationKeyLight.visible=!enabled;foundationRimLight.visible=!enabled;hemisphere.visible=!enabled;state.lights.forEach(({light})=>{if(enabled){light.userData.clayVisible=light.visible;light.visible=false;}else if(light.userData.clayVisible!==undefined){light.visible=light.userData.clayVisible;delete light.userData.clayVisible;}});}
 function normalMaterials(baseMaterial){const create=source=>{const material=new THREE.MeshNormalMaterial({flatShading:false,side:source?.side??THREE.FrontSide});material.normalMap=source?.normalMap||null;material.normalMapType=source?.normalMapType??THREE.TangentSpaceNormalMap;material.normalScale.copy(source?.normalScale||new THREE.Vector2(1,1));return material;};return Array.isArray(baseMaterial)?baseMaterial.map(create):create(baseMaterial);}
+function refreshViewportLighting(){
+  const clayMode=state.displayMode==='white'||state.displayMode==='sketch';
+  setClayStudioLighting(clayMode);
+  const userLightsEnabled=state.previewEnabled&&!state.unlit&&!clayMode;
+  state.lights.forEach(({light})=>{
+    light.visible=userLightsEnabled&&light.userData.enabled!==false;
+    if(light.shadow)light.shadow.needsUpdate=true;
+  });
+  const foundationEnabled=!clayMode;
+  foundationLight.visible=foundationEnabled;foundationKeyLight.visible=foundationEnabled;foundationRimLight.visible=foundationEnabled;hemisphere.visible=foundationEnabled;
+  if(foundationEnabled){
+    foundationLight.intensity=state.previewEnabled?.82:2.2;
+    foundationKeyLight.intensity=state.previewEnabled?1.15:0;
+    foundationRimLight.intensity=state.previewEnabled?.42:0;
+  }
+  renderer.shadowMap.enabled=state.previewEnabled&&!state.unlit&&!clayMode;
+  renderer.shadowMap.needsUpdate=true;
+  foundationKeyLight.shadow.needsUpdate=true;
+  state.currentModel?.traverse(child=>{if(child.isMesh){child.castShadow=false;child.receiveShadow=state.previewEnabled&&!state.unlit&&!clayMode;}});
+}
 function applyDisplayMode(mode) {
   if(mode==='wire-toggle'){const topology=currentTopology();if(!state.wireOverlay&&(topology?.triangleCount||0)>200000){toast('线框未显示',`模型包含 ${(topology.triangleCount||0).toLocaleString()} 个三角面，超过 200,000 面上限`);return;}state.wireOverlay=!state.wireOverlay;syncDisplayModeButtons();rebuildWireframe();return;}
   state.displayMode=mode;syncDisplayModeButtons();if(!state.currentModel)return;const whiteMode=mode==='white',normalMode=mode==='normal',cartoonMode=mode==='cartoon',sketchMode=mode==='sketch',hologramMode=mode==='hologram';
-  scene.environmentIntensity=state.unlit?.05:(whiteMode||normalMode||sketchMode?0:.7);renderer.toneMappingExposure=state.unlit?1:((whiteMode||normalMode||sketchMode)?.92:1.1);state.currentModel.traverse(child=>{if(!child.isMesh)return;const base=child.userData.baseMaterial;let next=mode==='material'?(Array.isArray(base)?base.map(material=>material.clone()):base.clone()):whiteMode?clayMaterials(base):normalMode?normalMaterials(base):sketchMode?clayMaterials(base):Array.isArray(base)?base.map(material=>material.clone()):base.clone();const materials=Array.isArray(next)?next:[next];if(cartoonMode)materials.forEach(mat=>{mat.color.set('#7d89ff');mat.roughness=.9;mat.metalness=0;});if(sketchMode)materials.forEach(mat=>{mat.color.set('#bcc0c5');mat.roughness=1;mat.metalness=0;});if(hologramMode)materials.forEach(mat=>{mat.color.set('#54e7e0');mat.emissive?.set('#155b75');mat.emissiveIntensity=.65;mat.transparent=true;mat.opacity=.82;});materials.forEach(mat=>{mat.flatShading=state.shadingMode==='flat';mat.needsUpdate=true;});child.material=next;});setClayStudioLighting(whiteMode||sketchMode);if(state.unlit)setUnlit(true);rebuildWireframe();
+  scene.environmentIntensity=state.unlit?.05:(whiteMode||normalMode||sketchMode?0:.7);renderer.toneMappingExposure=state.unlit?1:((whiteMode||normalMode||sketchMode)?.92:1.1);state.currentModel.traverse(child=>{if(!child.isMesh)return;const base=child.userData.baseMaterial;let next=mode==='material'?(Array.isArray(base)?base.map(material=>material.clone()):base.clone()):whiteMode?clayMaterials(base):normalMode?normalMaterials(base):sketchMode?clayMaterials(base):Array.isArray(base)?base.map(material=>material.clone()):base.clone();const materials=Array.isArray(next)?next:[next];if(cartoonMode)materials.forEach(mat=>{mat.color.set('#7d89ff');mat.roughness=.9;mat.metalness=0;});if(sketchMode)materials.forEach(mat=>{mat.color.set('#bcc0c5');mat.roughness=1;mat.metalness=0;});if(hologramMode)materials.forEach(mat=>{mat.color.set('#54e7e0');mat.emissive?.set('#155b75');mat.emissiveIntensity=.65;mat.transparent=true;mat.opacity=.82;});materials.forEach(mat=>{mat.flatShading=state.shadingMode==='flat';mat.needsUpdate=true;});child.material=next;});refreshViewportLighting();rebuildWireframe();
 }
 function applyShadingMode(mode){state.shadingMode=mode;state.currentModel?.traverse(child=>{if(!child.isMesh)return;const materials=Array.isArray(child.material)?child.material:[child.material];materials.forEach(mat=>{mat.flatShading=mode==='flat';mat.needsUpdate=true;});});syncDisplayModeButtons();}
-function setUnlit(enabled){state.unlit=enabled;state.lights.forEach(({light})=>{light.visible=!enabled;});scene.environmentIntensity=enabled?.7:(state.displayMode==='white'||state.displayMode==='normal'?0:.7);syncDisplayModeButtons();}
+function setUnlit(enabled){state.unlit=enabled;scene.environmentIntensity=enabled?.7:(state.displayMode==='white'||state.displayMode==='normal'?0:.7);refreshViewportLighting();syncDisplayModeButtons();}
 function cameraFitDistance(box,padding=1.45){const size=box.getSize(new THREE.Vector3()),verticalFov=THREE.MathUtils.degToRad(camera.fov),horizontalFov=2*Math.atan(Math.tan(verticalFov/2)*Math.max(camera.aspect,.01)),fitHeight=size.y/(2*Math.tan(verticalFov/2)),fitWidth=size.x/(2*Math.tan(horizontalFov/2)),depth=Math.max(size.z,.01);return(Math.max(fitHeight,fitWidth)+depth/2)*padding;}
 function restorePreviewTransform(){if(!state.previewStartTransform)return false;modelRoot.position.copy(state.previewStartTransform.position);modelPivotGroup.quaternion.copy(state.previewStartTransform.quaternion);modelPivotGroup.scale.copy(state.previewStartTransform.scale);if(state.previewStartCamera)applyRecordingCameraSnapshot(state.previewStartCamera);updateModelBasis();return true;}
 function resetCameraView(){const pivot=modelPivot(),box=modelBounds(),distance=cameraFitDistance(box,2.1),front=new THREE.Vector3(0,0,1).applyQuaternion(modelPivotGroup.quaternion).normalize(),up=new THREE.Vector3(0,1,0).applyQuaternion(modelPivotGroup.quaternion).normalize();clearCameraPan();camera.up.copy(up);controls.target.copy(pivot);camera.position.copy(pivot).addScaledVector(front,distance);camera.lookAt(pivot);camera.near=Math.max(.01,distance/1000);camera.far=Math.max(200,distance*30);camera.updateProjectionMatrix();updateModelBasis();controls.update();}
@@ -433,14 +458,20 @@ function surfaceOnlyObjSource(source){
 function configureImportedObject(object,{isObj=false,isFbx=false}={}){
   object.traverse(child=>{
     if(!child.isMesh)return;
-    child.visible=true;child.castShadow=true;child.receiveShadow=true;
+    // Self-shadowing a dense imported sculpt causes moire-like diagonal bands.
+    // Keep receiveShadow for scene objects while leaving the model out of the
+    // shadow caster pass; studio lighting still shades it normally.
+    child.visible=true;child.castShadow=false;child.receiveShadow=true;
     // Some OBJ exporters omit vertex normals.  Three.js can still create the
     // mesh, but lighting then produces a flat/black result that is easily
     // mistaken for a wire-only model.  Rebuild normals only when needed.
     const position=child.geometry?.getAttribute('position'),normal=child.geometry?.getAttribute('normal');
-    // Preserve authored FBX/OBJ normals when they are valid. Rebuilding them
-    // indiscriminately can introduce visible striping on dense sculpt meshes.
-    if(position&&(!normal||normal.count!==position.count))child.geometry.computeVertexNormals();
+    // OBJ files exported with a normal for every face corner can contain stale
+    // or mismatched `vn` data.  This target OBJ has no UVs/material texture,
+    // so rebuild only its surface normals from the same split vertices. That
+    // retains all hard seams while removing lighting bands. FBX/GLTF keep
+    // their authored normals because they may depend on skinning or maps.
+    if(position&&(isObj||!normal||normal.count!==position.count))child.geometry.computeVertexNormals();
     if(isObj||isFbx){
       const materials=Array.isArray(child.material)?child.material:[child.material];
       materials.filter(Boolean).forEach(material=>{
@@ -489,14 +520,11 @@ async function applyTextureToCurrentModel(file){
 function ratioConfig(){return{'16:9':[1280,720],'9:16':[720,1280],'4:3':[960,720],'1:1':[720,720],'free':[960,540]}[dom.ratio.value]||[960,540];}
 function setPreviewQuality(enabled){
   if(enabled){
-    foundationLight.intensity=.82; foundationKeyLight.intensity=1.15; foundationRimLight.intensity=.42;
-    renderer.setPixelRatio(Math.min(devicePixelRatio,1.35)); renderer.shadowMap.enabled=true; renderer.shadowMap.type=THREE.PCFShadowMap;
-    state.currentModel?.traverse(child=>{if(child.isMesh)child.castShadow=true;});
+    renderer.setPixelRatio(Math.min(devicePixelRatio,1.35)); renderer.shadowMap.type=THREE.PCFShadowMap;
   }else{
-    foundationLight.intensity=2.2; foundationKeyLight.intensity=0; foundationRimLight.intensity=0;
-    renderer.setPixelRatio(Math.min(devicePixelRatio,.72)); renderer.shadowMap.enabled=false;
-    state.currentModel?.traverse(child=>{if(child.isMesh)child.castShadow=false;});
+    renderer.setPixelRatio(Math.min(devicePixelRatio,.72));
   }
+  refreshViewportLighting();
   resize();
 }
 function updateFrameRatio(reset=false){
