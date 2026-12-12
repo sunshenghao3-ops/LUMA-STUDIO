@@ -1,0 +1,7 @@
+便携运行时元数据
+- 平台：Windows x64
+- Node.js：v24.13.1（随包 runtime\node.exe）
+- 来源与许可证：https://nodejs.org/download/release/v24.13.1/；Node.js 使用 MIT License。
+- 本包不包含 API Key；首次使用 AI 功能需要目标电脑联网并自行配置密钥。
+- 仅支持 Windows 10/11 x64；不支持 macOS、Linux、ARM。
+

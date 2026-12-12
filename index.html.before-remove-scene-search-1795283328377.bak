@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Luma Studio · 3D 灯光渲染</title>
+  <script type="module" crossorigin src="/assets/index-CP2MTzQh.js"></script>
+  <link rel="stylesheet" crossorigin href="/assets/index-DNqYTAm5.css">
+</head>
+<body>
+  <iframe class="tripo-background" src="/tripo-background.html" title="Tripo ??" aria-hidden="true"></iframe>
+  <div id="app-shell">
+    <header class="topbar">
+      <div class="brand"><span class="brand-mark"></span><div><strong>LUMA STUDIO</strong><small>产品展示 · 未命名项目</small></div></div>
+      <div class="top-spacer"></div>
+      <div class="top-actions"><button class="ghost" id="undoButton">↶</button><button class="ghost" id="redoButton">↷</button><span class="saved"><i></i>已保存</span><button class="avatar">S</button></div>
+    </header>
+
+    <main class="workspace" id="workspace">
+      <aside class="scene-sidebar sidebar">
+        <button class="sidebar-collapse left-collapse" id="toggleLeft" title="&#x6298;&#x53e0;&#x573a;&#x666f;&#x680f;">&#x2039;</button>
+        <div class="panel-title"><div><span>SCENE</span><h2>&#x573a;&#x666f;&#x5bf9;&#x8c61;</h2></div></div>
+        <label class="search"><span>&#x2315;</span><input id="sceneSearch" placeholder="&#x641c;&#x7d22;&#x5bf9;&#x8c61;" /></label>
+        <button class="scene-action add-light-action" id="addLightButton"><span>&#x263c;</span>添加灯光</button>
+        <details class="preset-section" id="presetPopover" open><summary><span class="section-caret">&#x25be;</span><strong>&#x706f;&#x5149;&#x9884;&#x8bbe;</strong><span class="preset-count">6</span></summary><div id="presetList"></div><div class="preset-actions"><button id="savePreset" class="new-preset">&#x4fdd;&#x5b58;&#x9884;&#x8bbe;</button><button id="importPreset" class="new-preset">&#x5bfc;&#x5165;</button><button id="exportPreset" class="new-preset">&#x5bfc;&#x51fa;</button><input id="presetFileInput" type="file" accept="application/json,.json" hidden></div></details>
+        <div id="sceneTree" class="scene-tree"></div>
+        <section class="inspector" id="inspector"></section>
+      </aside>
+      <button class="sidebar-expand left-expand" id="expandLeft" title="展开场景栏" aria-label="展开场景栏">›</button>
+
+      <section class="stage-shell">
+        <div class="viewport-wrap" id="viewportWrap">
+          <div id="threeRoot"></div>
+          <section class="viewport-controls" aria-label="预览与录制设置">
+            <div class="viewport-settings">
+              <label>渲染设置<select id="rotationMode"><option value="counterclockwise" selected>逆时针旋转</option><option value="clockwise">顺时针旋转</option><option value="zoom-in">拉近</option><option value="zoom-out">拉远</option><option value="none">不旋转</option></select></label>
+              <label>画面比例<select id="ratioSelect"><option value="16:9">16:9 横屏</option><option value="9:16">9:16 竖屏</option><option value="4:3">4:3 横屏</option><option value="1:1">1:1 方形</option><option value="free">自由尺寸</option></select></label>
+              <label>渲染时长<div class="range-with-value"><input id="durationInput" type="range" min="4" max="60" value="8" /><output id="durationOutput">8 秒</output></div></label><label>帧率<select id="fpsSelect"><option value="24">24 FPS</option><option value="30" selected>30 FPS</option><option value="60">60 FPS</option></select></label><button class="preview-toggle active" id="previewToggle" aria-pressed="true">实时预览开启</button>
+            </div>
+          </section>
+
+          <div class="record-frame" id="recordFrame">
+            <button class="frame-close" id="closeFrame" title="退出录制构图">×</button>
+            <span class="frame-corner tl" data-resize="tl"></span><span class="frame-corner tr" data-resize="tr"></span><span class="frame-corner bl" data-resize="bl"></span><span class="frame-corner br" data-resize="br"></span>
+            <span class="frame-label"><span class="rec-indicator">&bull;</span> REC FRAME &middot; <b id="frameRatioLabel">16:9</b></span> REC FRAME ? <b id="frameRatioLabel">16:9</b></span>
+            <i class="third-line h1"></i><i class="third-line h2"></i><i class="third-line v1"></i><i class="third-line v2"></i>
+          </div>
+
+          <div class="view-gizmo" id="viewGizmo" aria-label="???????">
+            <span class="gizmo-stem stem-x"></span><span class="gizmo-stem stem-y"></span><span class="gizmo-stem stem-z"></span>
+            <button data-view="x" class="axis x positive">X</button><button data-view="-x" class="axis x negative"></button>
+            <button data-view="y" class="axis y positive">Y</button><button data-view="-y" class="axis y negative"></button>
+            <button data-view="z" class="axis z positive">Z</button><button data-view="-z" class="axis z negative"></button>
+            <span class="gizmo-center"></span>
+          </div>
+          <div class="right-view-tools">
+            <button id="toggleGrid" title="&#x663e;&#x793a;&#x7f51;&#x683c;"><span>&#x25a6;</span></button>
+            <button id="resetCamera" title="&#x590d;&#x4f4d;&#x6b63;&#x9762;&#x89c6;&#x89d2;"><span>&#x2302;</span></button>
+          </div>
+
+          
+          <div class="display-mode-wrap">
+            <div class="model-preview-card" aria-label="当前模型预览">
+              <img id="modelPreviewImage" src="/assets/shader-button-0-Cf6an1JJ.png" alt="当前模型正面预览">
+            </div>
+            <div class="segmented floating-display display-mode-icons" id="displayModes" aria-label="模型显示模式">
+              <button data-mode="wire-toggle" class="wire-button" title="线框模式" aria-label="线框模式"><img src="/assets/shader-button-1-DyXT7O15.png" alt=""></button>
+              <i aria-hidden="true"></i>
+              <button data-mode="white" title="白模视图" aria-label="白模视图"><img class="mode-asset" src="/assets/shader-button-2-BJbA1jOn.png" alt=""></button>
+              <button data-mode="material" class="active" title="纹理视图" aria-label="纹理视图"><img class="mode-asset" src="/assets/shader-button-3-CF6lzH7d.png" alt=""></button>
+              <button class="view-settings-button" data-action="settings" type="button" title="显示设置" aria-label="显示设置"><img class="mode-asset" src="data:image/svg+xml,%3csvg%20preserveAspectRatio='none'%20overflow='visible'%20style='display:%20block;'%20width='13.3333'%20height='13.3333'%20viewBox='0%200%2013.3333%2013.3333'%20fill='none'%20xmlns='http://www.w3.org/2000/svg'%3e%3cpath%20id='sliders-horizontal'%20d='M0%202C0%201.632%200.298667%201.33333%200.666667%201.33333H3.33333V0.666667C3.33333%200.298667%203.632%200%204%200C4.368%200%204.66667%200.298667%204.66667%200.666667V3.33333C4.66667%203.70133%204.368%204%204%204C3.632%204%203.33333%203.70133%203.33333%203.33333V2.66667H0.666667C0.298667%202.66667%200%202.368%200%202ZM6.66667%202.66667H12.6667C13.0347%202.66667%2013.3333%202.368%2013.3333%202C13.3333%201.632%2013.0347%201.33333%2012.6667%201.33333H6.66667C6.29867%201.33333%206%201.632%206%202C6%202.368%206.29867%202.66667%206.66667%202.66667ZM0.666667%207.33333H6.66667C7.03467%207.33333%207.33333%207.03467%207.33333%206.66667C7.33333%206.29867%207.03467%206%206.66667%206H0.666667C0.298667%206%200%206.29867%200%206.66667C0%207.03467%200.298667%207.33333%200.666667%207.33333ZM12.6667%206H10V5.33333C10%204.96533%209.70133%204.66667%209.33333%204.66667C8.96533%204.66667%208.66667%204.96533%208.66667%205.33333V8C8.66667%208.368%208.96533%208.66667%209.33333%208.66667C9.70133%208.66667%2010%208.368%2010%208V7.33333H12.6667C13.0347%207.33333%2013.3333%207.03467%2013.3333%206.66667C13.3333%206.29867%2013.0347%206%2012.6667%206ZM4%209.33333C3.632%209.33333%203.33333%209.632%203.33333%2010V10.6667H0.666667C0.298667%2010.6667%200%2010.9653%200%2011.3333C0%2011.7013%200.298667%2012%200.666667%2012H3.33333V12.6667C3.33333%2013.0347%203.632%2013.3333%204%2013.3333C4.368%2013.3333%204.66667%2013.0347%204.66667%2012.6667V10C4.66667%209.632%204.368%209.33333%204%209.33333ZM12.6667%2010.6667H6.66667C6.29867%2010.6667%206%2010.9653%206%2011.3333C6%2011.7013%206.29867%2012%206.66667%2012H12.6667C13.0347%2012%2013.3333%2011.7013%2013.3333%2011.3333C13.3333%2010.9653%2013.0347%2010.6667%2012.6667%2010.6667Z'%20fill='%23F2F2F2'/%3e%3c/svg%3e" alt=""></button>
+              <i aria-hidden="true"></i>
+              <button data-action="unlit" type="button" title="无光照" aria-label="无光照"><img class="mode-asset" src="data:image/png;base64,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" alt=""></button>
+              <button data-mode="normal" title="法线视图" aria-label="法线视图"><img class="mode-asset" src="/assets/shader-button-6-2Tc3JlUI.png" alt=""></button>
+              <button data-mode="cartoon" type="button" title="卡通风格" aria-label="卡通风格"><img class="mode-asset" src="/assets/shader-button-7-D2nbtexT.png" alt=""></button>
+              <button data-mode="sketch" type="button" title="素描风格" aria-label="素描风格"><img class="mode-asset" src="/assets/shader-button-8-BHgZspc4.png" alt=""></button>
+              <button data-mode="hologram" type="button" title="全息风格" aria-label="全息风格"><img class="mode-asset" src="/assets/shader-button-9-C7FSxIVX.png" alt=""></button>
+            </div>
+            <section class="display-settings-popover" id="displaySettings" aria-label="显示设置" aria-hidden="true">
+              <header><strong>显示设置</strong><button type="button" data-action="close-settings" aria-label="关闭显示设置">×</button></header>
+              <span>着色</span>
+              <div class="display-settings-options"><button type="button" data-shading="flat">平直</button><button type="button" data-shading="smooth">平滑</button></div>
+            </section>
+            <div class="wire-settings" id="wireSettings" aria-label="线框设置">
+              <header><strong>线框设置</strong><button type="button" data-action="close-wire-settings" aria-label="关闭线框设置">×</button></header><label><span>线框粗细</span><input id="wireWidthInput" type="range" min="0.5" max="4" step="0.1" value="1"></label>
+              <label><span>线框浓淡</span><input id="wireOpacityInput" type="range" min="0.1" max="1" step="0.05" value="0.8"></label>
+            </div>
+          </div>          <div class="record-actions viewport-record-actions">
+            <button class="queue-button" id="queueButton">&#x6279;&#x91CF;&#x5F55;&#x5236; <em id="selectedCount">0</em></button>
+            <button class="record-button" id="recordButton"><i></i><span><b>&#x51C6;&#x5907;&#x5F55;&#x5236;</b><small>&#x663E;&#x793A;&#x5E76;&#x8C03;&#x6574;&#x5F55;&#x5236;&#x8303;&#x56F4;</small></span></button>
+          </div>
+          <section class="animation-timeline" aria-label="&#x65CB;&#x8F6C;&#x52A8;&#x753B;&#x9884;&#x89C8;">
+            <button class="timeline-collapse" id="toggleBottom" type="button" title="隐藏帧数条与录制控件" aria-label="隐藏帧数条与录制控件" aria-expanded="true">⌄</button>
+            <div class="timeline-transport">
+              <button id="timelinePlay" class="timeline-play" aria-label="&#x64AD;&#x653E;&#x65CB;&#x8F6C;&#x9884;&#x89C8;" aria-pressed="false">&#9654;</button>
+              <button class="timeline-step" id="timelinePrev" aria-label="&#x4E0A;&#x4E00;&#x5E27;">&#9664;</button>
+              <button class="timeline-step" id="timelineNext" aria-label="&#x4E0B;&#x4E00;&#x5E27;">&#9654;</button>
+              <span id="timelineTime">0 / 240 帧</span><label class="timeline-current-frame">当前帧 <input id="currentFrameInput" type="number" min="0" value="0" inputmode="numeric"></label><label class="timeline-speed">倍速 <select id="previewSpeed" aria-label="动画预览倍速"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="1.5">1.5×</option><option value="2">2×</option><option value="3">3×</option></select></label>
+            </div>
+            <div class="timeline-ruler" id="timelineRuler" aria-hidden="true"></div>
+            <div class="timeline-track">
+              <input id="timelineProgress" type="range" min="0" max="1000" value="0" aria-label="&#x65CB;&#x8F6C;&#x52A8;&#x753B;&#x8FDB;&#x5EA6;" />
+              <i class="timeline-playhead" id="timelinePlayhead"></i>
+            </div>
+            <div class="timeline-range"><span>0</span><span>&#x8D77;&#x59CB;</span><span id="timelineEndFrame">240</span><span>&#x7ED3;&#x675F;</span></div>
+          </section>
+        </div>
+      </section>
+
+      <aside class="assets-sidebar sidebar">
+        <button class="sidebar-collapse right-collapse" id="toggleRight" title="折叠资产栏">›</button>
+        <div class="panel-title"><div><span>ASSETS</span><h2>我的模型资产</h2></div></div>
+        <label class="upload-button"><input id="modelInput" type="file" multiple accept=".glb,.gltf,.obj,.fbx,.bin,.mtl,image/*" /><span>＋</span><div><strong>上传模型</strong><small>GLB / GLTF / OBJ / FBX - multiple model files supported</small></div></label>
+        <label class="texture-button"><input id="textureInput" type="file" accept="image/*" /><span>&#9638;</span><div><strong>&#37325;&#26032;&#25351;&#23450;&#26448;&#36136;&#36148;&#22270;</strong><small>&#24212;&#29992;&#21040;&#24403;&#21069;&#27169;&#22411;&#30340;&#22522;&#30784;&#39068;&#33394;</small></div></label>
+        <div class="history-folder-control"><button id="historyFolderButton" type="button"><span class="folder-icon" aria-hidden="true"></span>选择本地文件夹</button><button id="changeHistoryFolderButton" type="button" class="change-folder-button">更换文件夹</button><input id="historyFolderInput" type="file" webkitdirectory directory hidden><small id="historyFolderStatus">未选择本地文件夹</small></div>
+        <div class="asset-toolbar"><label><input id="selectAllAssets" type="checkbox" /> 已选择 <b id="assetCount">0</b> 项</label></div>
+        <div id="assetList" class="asset-list"></div>
+        <section class="queue-card"><div class="queue-title"><strong>渲染队列</strong><span id="queueStatus">等待开始</span></div><div class="progress"><i id="queueProgress"></i></div><div class="queue-meta"><span><b id="queueDone">0</b> / <b id="queueTotal">0</b> 已完成</span><span id="queueEta">选择模型后开始</span></div><div id="downloadList" class="download-list"></div></section>
+      </aside>
+      <button class="sidebar-expand right-expand" id="expandRight" title="展开资产栏" aria-label="展开资产栏">‹</button>
+    </main>
+  </div>
+  <div class="popover light-popover" id="lightPopover">
+    <div class="popover-head"><div><span>ADD LIGHT</span><h3>选择灯光类型</h3></div><button id="closeLightMenu">×</button></div>
+    <button class="light-option" data-light-type="spot"><b>◉</b><div><strong>聚光灯</strong><small>控制方向、角度和边缘柔和度</small></div></button>
+    <button class="light-option" data-light-type="point"><b>✦</b><div><strong>点光源</strong><small>从一个位置向四周发光</small></div></button>
+    <button class="light-option" data-light-type="directional"><b>☀</b><div><strong>方向光</strong><small>平行光线，适合整体照明</small></div></button>
+    <button class="light-option" data-light-type="ambient"><b>◌</b><div><strong>环境光</strong><small>均匀调整场景基础亮度</small></div></button>
+  </div>
+  <div class="toast" id="toast"></div>
+</body>
+</html>
+
